@@ -1,0 +1,223 @@
+{
+  "pages": [
+
+  {
+	"path":"pages/index",
+	"style":{
+		"navigationStyle":"custom"
+	}
+  },
+	  
+  {
+    "path": "pages/login",
+    "style": {
+      "navigationBarTitleText": "登录"
+    }
+  }, {
+    "path": "pages/register",
+    "style": {
+      "navigationBarTitleText": "注册"
+    }
+  }, 
+  // {
+  //   "path": "pages/index",
+  //   "style": {
+  //     "navigationBarTitleText": "若依移动端框架",
+  //     "navigationStyle": "custom"
+  //   }
+  // }, 
+  {
+    "path": "pages/work/index",
+    "style": {
+      "navigationBarTitleText": "工作台"
+    }
+  }, 
+	// {
+ //    "path": "pages/mine/index",
+ //    "style": {
+ //      "navigationBarTitleText": "我的"
+ //    }
+ 
+	{
+       "path": "pages/me/index",
+       "style": {
+         "navigationBarTitleText": "我的",
+         "navigationStyle": "custom"
+       }
+     },
+  {
+    "path": "pages/mine/avatar/index",
+    "style": {
+      "navigationBarTitleText": "修改头像"
+    }
+  }, {
+    "path": "pages/mine/info/index",
+    "style": {
+      "navigationBarTitleText": "个人信息"
+    }
+  }, {
+    "path": "pages/mine/info/edit",
+    "style": {
+      "navigationBarTitleText": "编辑资料"
+    }
+  }, {
+    "path": "pages/mine/pwd/index",
+    "style": {
+      "navigationBarTitleText": "修改密码"
+    }
+  }, {
+    "path": "pages/mine/setting/index",
+    "style": {
+      "navigationBarTitleText": "应用设置"
+    }
+  }, {
+    "path": "pages/me/help/index",
+    "style": {
+      "navigationBarTitleText": "常见问题"
+    }
+  }, {
+    "path": "pages/me/about/index",
+    "style": {
+      "navigationBarTitleText": "关于我们"
+	  // "navigationStyle": "custom",
+	      // "navigationBarTextStyle": "black"
+    }
+  },
+  
+  {
+    "path": "pages/me/privacy/privacy",
+    "style": {
+      "navigationBarTitleText": "隐私政策"
+    }
+  },
+  {
+    "path": "pages/me/disclaimer/disclaimer",
+    "style": {
+      "navigationBarTitleText": "用户协议"
+    }
+  },
+  {
+    "path": "pages/me/feedback/feedback",
+    "style": {
+      "navigationBarTitleText": "意见反馈"
+    }
+  },
+  
+  
+  {
+    "path": "pages/common/webview/index",
+    "style": {
+      "navigationBarTitleText": "浏览网页"
+    }
+  }, {
+    "path": "pages/common/textview/index",
+    "style": {
+      "navigationBarTitleText": "浏览文本"
+    }
+  }, {
+    "path": "pages/watermark/index",
+    "style": {
+      "navigationBarTitleText": "图片水印处理"
+	  // "navigationStyle": "custom"
+    }
+  }, 
+  {
+    "path": "pages/ai/removeWatermark",
+    "style": {
+      "navigationBarTitleText": "水印处理222",
+	  "navigationStyle": "custom"
+    }
+  },
+	// pages.json 对应页面配置
+	{
+	  "path": "pages/parse/index",
+	  "style": {
+	    "navigationBarTitleText": "视频去水印"
+	  }
+	},
+	{
+	  "path": "pages/tool/index",
+	  "style": {
+	    "navigationBarTitleText": "水印处理222",
+		"navigationStyle": "custom"
+	  }
+	},
+	{
+	  "path": "pages/ai/iopaint",
+	  "style": {
+	    "navigationBarTitleText": "免费去水印"
+	  }
+	},
+	{
+	  "path": "pages/tool/vip",
+	  "style": {
+	    "navigationBarTitleText": "VIP",
+		"navigationStyle": "custom"
+	  }
+	},
+	{
+	  "path": "pages/tool/invite",
+	  "style": {
+	    "navigationBarTitleText": "邀请好友",
+		"navigationStyle": "custom"
+	  }
+	},
+	{
+		"path": "pages/me/order/order",
+		"style": {
+			"navigationBarTitleText": "我的订单"
+		}
+	}
+	// {
+	//   "path": "pages/agreement/index",
+	//   "style": {
+	// 	"navigationStyle": "custom"
+	//   }
+	// },
+	// {
+	//   "path": "pages/privacy/index",
+	//   "style": {
+	// 	"navigationStyle": "custom"
+	//   }
+	// }
+  ],
+  "tabBar": {
+    "color": "#000000",
+    "selectedColor": "#000000",
+    "borderStyle": "white",
+    "backgroundColor": "#ffffff",
+    "list": [{
+        "pagePath": "pages/index",
+        "iconPath": "static/images/tabbar/home.png",
+        "selectedIconPath": "static/images/tabbar/home_.png",
+        "text": "首页"
+      }, 
+	  {
+        // "pagePath": "pages/ai/removeWatermark",
+		"pagePath": "pages/tool/index",
+		// "pagePath": "pages/ai/iopaint",
+        "iconPath": "static/images/tabbar/work.png",
+        "selectedIconPath": "static/images/tabbar/work_.png",
+        "text": "工具箱"
+      }, 
+	  {
+		"pagePath": "pages/me/index",
+		"iconPath": "static/images/tabbar/mine.png",
+		"selectedIconPath": "static/images/tabbar/mine_.png",
+		"text": "我的"
+	  }
+    ]
+  },
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "大杂烩",
+    "navigationBarBackgroundColor": "#FFFFFF"
+	
+  },
+  "easycom": {
+      "^u-(.*)": "uview-ui/components/u-$1/u-$1.vue"
+  },
+  "mp-weixin": {
+      "styleIsolation": "shared"
+  }
+}
