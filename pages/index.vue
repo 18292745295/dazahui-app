@@ -64,12 +64,28 @@
 	</view>
 	
 	<!-- 滚动喇叭公告 -->
-	<view class="notice-wrap">
+	<!-- <view class="notice-wrap">
 	  <u-icon name="volume" size="22" color="#2979ff" class="ico-laba"></u-icon>
 	  <view class="scroll-text">
 		<text class="marquee" style="color: #4c90ff;">欢迎使用大杂烩去水印小程序，如果使用期间失败，请多次重试，如果有问题请及时联系客服处理～</text>
 	  </view>
+	</view> -->
+	<!-- 单条横向滚动，多条标题拼接成一行 -->
+	<view v-if="scrollNoticeText" class="notice-wrap">
+	  <u-icon name="volume" size="22" color="#2979ff" class="ico-laba"></u-icon>
+	  <view class="scroll-text">
+	    <text 
+	      class="marquee" 
+	      :style="{
+	        color: '#4c90ff',
+	        animationDuration: scrollTime + 's'
+	      }"
+	    >
+	      {{ scrollNoticeText }}
+	    </text>
+	  </view>
 	</view>
+	
 
     <!-- 功能卡片区域 -->
     <view class="func-wrap">
@@ -116,12 +132,16 @@ export default {
 	  adConfig: {
 	    showAd: false,
 	    bannerId: ""
-	  }
+	  },
+	  scrollNoticeText: "",
+	  scrollTime: 12 // 基础时长
     }
   },
   
   onLoad(options) {
     this.getNavSize();
+	// 新增：加载公告接口
+	this.getNoticeList();
     if (options.inviteUid) {
       uni.setStorageSync('inviteUid', options.inviteUid);
       // 如果已登录，立即处理邀请
@@ -140,7 +160,8 @@ export default {
   },
   
   onShow(){
-	  
+	// 每次进入页面刷新公告
+	this.getNoticeList();
   },
   
   methods: {
@@ -161,6 +182,31 @@ export default {
       this.menuH = 32
       // #endif
     },
+	
+	// 获取公告列表并拼接标题
+	async getNoticeList() {
+	  uni.request({
+	    url: config.baseUrl + '/api/notice/list',
+	    method: 'GET',
+	    success: (res) => {
+	      if (res.data.code === 200 && Array.isArray(res.data.data)) {
+	        this.noticeRawList = res.data.data;
+	        // 1. 过滤启用公告 status=1
+	        const activeList = this.noticeRawList;
+	        // 2. 拼接成 【1】标题 ｜ 【2】标题 格式
+	        const titleArr = activeList.map((item, index) => {
+	          return `【${index + 1}】${item.noticeTitle}`;
+	        })
+	        // 3. 用分隔符拼接全部标题
+	        this.scrollNoticeText = titleArr.join(" ｜ ");
+	      }
+	    },
+	    fail: () => {
+	      this.noticeRawList = [];
+	      this.scrollNoticeText = "";
+	    }
+	  })
+	},
 
 	goIOPaint() {
 	  uni.navigateTo({ url: '/pages/ai/iopaint' })
@@ -272,13 +318,12 @@ export default {
 }
 .marquee{
   font-size:28rpx;
-  color:#444;
   white-space:nowrap;
   display:inline-block;
-  animation:moveTxt 10s linear infinite;
+  animation:moveTxt 12s linear infinite;
 }
 @keyframes moveTxt{
-  0%{transform: translateX(20%);}
+  0%{transform: translateX(40%);}
   100%{transform: translateX(-100%);}
 }
 

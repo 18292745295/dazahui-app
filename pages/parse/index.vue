@@ -5,7 +5,7 @@
       <view class="upload-box">
         <textarea 
           class="link-input" 
-          placeholder="请将需要解析的视频链接地址粘贴到此处进行水印解析"
+          placeholder="请将需要解析的视频/图片链接地址粘贴到此处进行解析"
           v-model="link"
         ></textarea>
       </view>
@@ -22,7 +22,7 @@
       </button>
     </view>
 
-    <!-- 视频预览 + 保存按钮 -->
+    <!-- ========== 视频预览 ========== -->
     <view v-if="videoUrl">
       <view class="upload-card">
         <view class="upload-box">
@@ -31,12 +31,42 @@
             :src="videoUrl" 
             :poster="coverUrl"
             controls
+            referrerpolicy="no-referrer"
+            @error="onVideoError"
+            @loadedmetadata="onVideoLoaded"
           ></video>
         </view>
       </view>
-
       <view class="download-wrap">
         <button class="download-btn" @click="saveVideo">保存视频到相册</button>
+      </view>
+    </view>
+
+    <!-- ========== 图片预览（完整显示，无点击预览） ========== -->
+    <view v-else-if="imageList && imageList.length > 0">
+      <view class="upload-card">
+        <view class="upload-box image-slider">
+          <!-- 图片：使用 aspectFit 完整显示，不裁剪，不点击预览 -->
+          <image 
+            class="slider-image" 
+            :src="imageList[currentImageIndex]" 
+            mode="aspectFit"
+          ></image>
+          
+          <!-- 左右箭头（多于一张时显示） -->
+          <view v-if="imageList.length > 1" class="arrow-left" @click="prevImage">
+            <text class="arrow-icon">‹</text>
+          </view>
+          <view v-if="imageList.length > 1" class="arrow-right" @click="nextImage">
+            <text class="arrow-icon">›</text>
+          </view>
+
+          <!-- 图片计数 -->
+          <view class="image-counter">{{ currentImageIndex + 1 }} / {{ imageList.length }}</view>
+        </view>
+      </view>
+      <view class="download-wrap">
+        <button class="download-btn" @click="saveImages">保存图片到相册</button>
       </view>
     </view>
   </view>
@@ -51,6 +81,8 @@ export default {
       shareUrl: '',
       videoUrl: '',
       coverUrl: '',
+      imageList: [],
+      currentImageIndex: 0,
       loading: false,
       clickLock: false,
       downloadTask: null,
@@ -102,9 +134,25 @@ export default {
           const { code, msg, data } = res.data
           if (code === 200) {
             this.shareUrl = pureLink
-            // 视频直链和封面（可能为 HTTP，下载会走代理）
-            this.videoUrl = data.videoUrl || ''
-            this.coverUrl = data.coverUrl || ''
+            
+            const rawVideo = data.videoUrl || ''
+            const rawCover = data.coverUrl || ''
+            
+            console.log('原始视频地址：', rawVideo)
+            console.log('原始封面地址：', rawCover)
+            
+            // 视频地址转换为代理（解决 403）
+            if (rawVideo) {
+              this.videoUrl = config.baseUrl + '/api/douyin/proxy/video?url=' + encodeURIComponent(rawVideo)
+              console.log('最终视频地址（代理）：', this.videoUrl)
+            } else {
+              this.videoUrl = ''
+            }
+            
+            this.coverUrl = rawCover
+            this.imageList = data.imageUrlList || []
+            this.currentImageIndex = 0
+            
             uni.showToast({ title: '解析成功' })
           } else {
             uni.showToast({ title: msg || '解析失败', icon: 'none' })
@@ -118,6 +166,26 @@ export default {
       })
     },
 
+    // ----- 视频加载事件（调试） -----
+    onVideoError(e) {
+      console.error('视频加载错误：', e.detail)
+      uni.showToast({ title: '视频加载失败，请检查代理接口', icon: 'none' })
+    },
+    onVideoLoaded() {
+      console.log('视频加载成功')
+    },
+
+    // ----- 图片切换方法（无预览） -----
+    prevImage() {
+      if (this.imageList.length === 0) return
+      this.currentImageIndex = (this.currentImageIndex - 1 + this.imageList.length) % this.imageList.length
+    },
+    nextImage() {
+      if (this.imageList.length === 0) return
+      this.currentImageIndex = (this.currentImageIndex + 1) % this.imageList.length
+    },
+
+    // ----- 视频保存（使用代理地址） -----
     saveVideo() {
       if (!this.videoUrl) {
         uni.showToast({ title: '请先解析视频', icon: 'none' })
@@ -164,7 +232,6 @@ export default {
       })
     },
 
-    // ★★★ 修改点：使用后端代理下载 ★★★
     downloadAndSaveVideo() {
       this.isPageActive = true;
       if (this.downloadTask) {
@@ -178,19 +245,14 @@ export default {
         return;
       }
 
-      // 构建代理下载地址（您的后端接口 /proxy/video）
-      const token = uni.getStorageSync('token');
-      const proxyUrl = config.baseUrl + '/api/douyin/proxy/video?url=' + encodeURIComponent(videoUrl);
-      console.log('代理下载地址：', proxyUrl);
-
       uni.showLoading({ title: '下载中 0%', mask: true });
 
       this.downloadTask = uni.downloadFile({
-        url: proxyUrl,
+        url: videoUrl,
         header: {
-          Authorization: 'Bearer ' + token, // 如需鉴权
+          Authorization: 'Bearer ' + uni.getStorageSync('token'),
         },
-        timeout: 60000, // 视频较大，延长超时
+        timeout: 60000,
         success: (res) => {
           if (!this.isPageActive) return;
           console.log('下载响应状态码：', res.statusCode);
@@ -252,6 +314,75 @@ export default {
           uni.showToast({ title: msg, icon: 'none' })
         }
       })
+    },
+
+    // ----- 保存图片到相册（批量） -----
+    saveImages() {
+      if (!this.imageList || this.imageList.length === 0) {
+        uni.showToast({ title: '没有可保存的图片', icon: 'none' })
+        return
+      }
+
+      uni.authorize({
+        scope: 'scope.writePhotosAlbum',
+        success: () => {
+          this.downloadImagesSequentially()
+        },
+        fail: () => {
+          uni.showModal({
+            title: '权限提示',
+            content: '需要相册权限才能保存图片，请前往设置开启',
+            success: (res) => {
+              if (res.confirm) uni.openSetting()
+            }
+          })
+        }
+      })
+    },
+
+    downloadImagesSequentially() {
+      uni.showLoading({ title: '保存图片中...', mask: true })
+      const urls = this.imageList
+      let successCount = 0
+      let failCount = 0
+
+      const downloadNext = (index) => {
+        if (index >= urls.length) {
+          uni.hideLoading()
+          const msg = `已保存 ${successCount} 张图片` + (failCount > 0 ? `，${failCount} 张失败` : '')
+          uni.showToast({ title: msg, icon: 'none' })
+          return
+        }
+        const url = urls[index]
+        uni.downloadFile({
+          url: url,
+          success: (res) => {
+            if (res.statusCode === 200) {
+              uni.saveImageToPhotosAlbum({
+                filePath: res.tempFilePath,
+                success: () => {
+                  successCount++
+                },
+                fail: () => {
+                  failCount++
+                },
+                complete: () => {
+                  downloadNext(index + 1)
+                }
+              })
+            } else {
+              failCount++
+              downloadNext(index + 1)
+            }
+          },
+          fail: () => {
+            failCount++
+            downloadNext(index + 1)
+          }
+        })
+      }
+
+      downloadNext(0)
     }
   }
 }
@@ -342,5 +473,61 @@ export default {
 .download-btn:active {
   transform: scale(0.98);
   box-shadow: 0 3rpx 8rpx rgba(0, 180, 42, 0.25), 0 1rpx 2rpx rgba(0, 180, 42, 0.1);
+}
+
+/* ===== 图片滑块样式 ===== */
+.image-slider {
+  position: relative;
+  width: 100%;
+  padding: 0;
+  border: none;
+}
+.slider-image {
+  width: 100%;
+  height: 500rpx; /* 固定高度，图片会等比缩放完整显示 */
+  border-radius: 12rpx;
+  background-color: #f0f0f0;
+}
+
+.arrow-left,
+.arrow-right {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 60rpx;
+  height: 60rpx;
+  background-color: rgba(0, 0, 0, 0.5);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 48rpx;
+  font-weight: bold;
+  cursor: pointer;
+  user-select: none;
+  z-index: 10;
+}
+.arrow-left {
+  left: 10rpx;
+}
+.arrow-right {
+  right: 10rpx;
+}
+.arrow-icon {
+  line-height: 1;
+  margin-top: -6rpx;
+}
+
+.image-counter {
+  position: absolute;
+  bottom: 20rpx;
+  right: 20rpx;
+  background-color: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  padding: 6rpx 20rpx;
+  border-radius: 30rpx;
+  font-size: 24rpx;
+  z-index: 10;
 }
 </style>

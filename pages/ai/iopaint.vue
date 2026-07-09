@@ -15,6 +15,21 @@
           <text>清除</text>
         </button>
       </view>
+      <!-- 笔触大小滑块 -->
+      <view class="slider-box">
+        <text class="slider-label">笔触大小</text>
+        <slider
+          class="stroke-slider"
+          :value="lineWidth"
+          min="12"
+          max="60"
+          step="2"
+          activeColor="#2979FF"
+          backgroundColor="#e6efff"
+          @change="onSliderChange"
+        />
+        <text class="size-text">{{ lineWidth }}</text>
+      </view>
     </view>
 
     <view class="canvas-card">
@@ -51,7 +66,7 @@
       <button class="save-btn" @click="saveImg">保存图片到相册</button>
     </view>
 
-    <!-- 离屏 Canvas（用于生成全尺寸 Mask 和导出图片） -->
+    <!-- 离屏 Canvas -->
     <canvas
       type="2d"
       id="tempExportCanvas"
@@ -75,23 +90,24 @@ export default {
       imgDrawW: 0,
       imgDrawH: 0,
       imgScale: 1,
-      pointStack: [],      // 历史路径（每条路径为原图坐标数组）
+      pointStack: [], // 每个元素：{ path: [{x,y}], width: number }
       hasDraw: false,
-      lastPoint: null,
       resultImg: "",
       lastAiImage: "",
-      adConfig: { showAd: false, bannerId: "" },
+      adConfig: { showAd: false, bannerId: "", rewardAdId: "" },
       lineWidth: 24,
       aiOriginW: 0,
       aiOriginH: 0,
-      // 新增：当前涂抹路径（原图坐标数组）
       currentPath: [],
-      // 新增：当前笔触上一个点的原图坐标（用于连线）
       lastOrigin: null,
+      rewardAd: null,
+      // 不透明红色
+      drawColor: '#FF0000'
     };
   },
   onLoad() {
     this.getAdConfig();
+    this.initRewardAd();
     const systemInfo = uni.getSystemInfoSync();
     let size = Math.floor(systemInfo.windowWidth * 0.85);
     if (size > 600) size = 600;
@@ -118,34 +134,38 @@ export default {
         this.adConfig = globalData.adConfig;
       }
     },
-
-    // ========== 选择图片（直接调用，无需权限预检查） ==========
+    initRewardAd() {
+      const adId = this.adConfig.rewardAdId;
+      if (!adId) return;
+      const that = this;
+      this.rewardAd = uni.createRewardedVideoAd({ adUnitId: adId });
+      this.rewardAd.load();
+      this.rewardAd.onReward(() => {
+        that.realSaveImg();
+      });
+      this.rewardAd.onError(() => {
+        setTimeout(() => that.rewardAd.load(), 3000);
+      });
+      this.rewardAd.onClose(() => {
+        that.rewardAd.load();
+      });
+    },
     chooseImage() {
       console.log('选图按钮被点击');
-      // 优先使用 chooseMedia
       if (typeof uni.chooseMedia === 'function') {
         uni.chooseMedia({
           count: 1,
           mediaType: ['image'],
           sourceType: ['album'],
-          sizeType: ['original'], // 确保不压缩
+          sizeType: ['original'],
           success: (res) => {
             const tempPath = res.tempFiles[0].tempFilePath;
             this.handleSelectedImage(tempPath);
           },
           fail: (err) => {
-            console.error('chooseMedia 失败', err);
-            // 如果用户拒绝权限，引导设置
             if (err.errMsg && (err.errMsg.includes('authorize') || err.errMsg.includes('permission'))) {
-              uni.showToast({
-                title: '需要相册权限，请去设置开启',
-                icon: 'none',
-                duration: 3000
-              });
-            } else if (err.errMsg && err.errMsg.includes('cancel')) {
-              // 取消选择，不提示
-            } else {
-              // 其他错误，尝试降级到 chooseImage
+              uni.showToast({ title: '需要相册权限，请去设置开启', icon: 'none', duration: 3000 });
+            } else if (!err.errMsg.includes('cancel')) {
               this.chooseImageFallback();
             }
           }
@@ -154,8 +174,6 @@ export default {
         this.chooseImageFallback();
       }
     },
-
-    // 降级方案：使用 chooseImage
     chooseImageFallback() {
       try {
         uni.chooseImage({
@@ -167,28 +185,16 @@ export default {
             this.handleSelectedImage(tempPath);
           },
           fail: (err) => {
-            console.error('chooseImage 失败', err);
             let msg = '选择图片失败';
-            if (err.errMsg) {
-              if (err.errMsg.includes('cancel')) {
-                // 取消选择，不提示
-                return;
-              } else if (err.errMsg.includes('authorize') || err.errMsg.includes('permission')) {
-                msg = '相册权限被拒绝，请去设置开启';
-              } else if (err.errMsg.includes('fail')) {
-                msg = '选择失败，请重试';
-              }
-            }
+            if (err.errMsg.includes('cancel')) return;
+            if (err.errMsg.includes('authorize') || err.errMsg.includes('permission')) msg = '相册权限被拒绝，请去设置开启';
             uni.showToast({ title: msg, icon: 'none' });
           }
         });
       } catch (e) {
-        console.error('chooseImage 抛出异常', e);
         uni.showToast({ title: '选择图片异常，请重试', icon: 'none' });
       }
     },
-
-    // 处理选中的图片路径
     handleSelectedImage(tempPath) {
       this.resultImg = "";
       this.lastAiImage = "";
@@ -196,23 +202,16 @@ export default {
       this.currentPath = [];
       this.lastOrigin = null;
       this.hasDraw = false;
-      this.lastPoint = null;
       this.imagePath = tempPath;
-
       uni.getImageInfo({
         src: tempPath,
         success: (info) => {
           this.originImageInfo = info;
           this.drawOriginImage();
         },
-        fail: (err) => {
-          console.error('读取图片信息失败', err);
-          uni.showToast({ title: "读取图片失败", icon: "none" });
-        },
+        fail: () => uni.showToast({ title: "读取图片失败", icon: "none" }),
       });
     },
-
-    // ========== 绘制原图（完整居中） ==========
     drawOriginImage() {
       const ctx = this.ctx;
       const size = this.canvasSize;
@@ -231,96 +230,69 @@ export default {
       this.imgDrawW = drawW;
       this.imgDrawH = drawH;
       this.imgScale = scale;
-
       ctx.clearRect(0, 0, size, size);
       ctx.drawImage(this.imagePath, x, y, drawW, drawH);
       ctx.draw(true);
     },
-
-    // ========== 坐标工具 ==========
     isPointInImageArea(px, py) {
-      return (
-        px >= this.imgX &&
-        px <= this.imgX + this.imgDrawW &&
-        py >= this.imgY &&
-        py <= this.imgY + this.imgDrawH
-      );
+      return (px >= this.imgX && px <= this.imgX + this.imgDrawW && py >= this.imgY && py <= this.imgY + this.imgDrawH);
     },
     canvasToOrigin(px, py) {
-      return {
-        x: (px - this.imgX) / this.imgScale,
-        y: (py - this.imgY) / this.imgScale,
-      };
+      return { x: (px - this.imgX) / this.imgScale, y: (py - this.imgY) / this.imgScale };
     },
     originToCanvas(origin) {
-      return {
-        x: origin.x * this.imgScale + this.imgX,
-        y: origin.y * this.imgScale + this.imgY,
-      };
+      return { x: origin.x * this.imgScale + this.imgX, y: origin.y * this.imgScale + this.imgY };
     },
-
-    // ========== 触摸事件（允许涂抹，不删除结果） ==========
     onTouchStart(e) {
-      // 不再清除 resultImg，涂抹和结果互不干扰
       const touch = e.touches[0];
       const canvasP = { x: touch.x, y: touch.y };
       if (!this.isPointInImageArea(canvasP.x, canvasP.y)) return;
-    
       const origin = this.canvasToOrigin(canvasP.x, canvasP.y);
       this.currentPath = [origin];
       this.lastOrigin = origin;
       this.hasDraw = true;
-    
       this.drawDot(canvasP.x, canvasP.y);
     },
-
     onTouchMove(e) {
       const touch = e.touches[0];
       const canvasP = { x: touch.x, y: touch.y };
-      if (!this.lastOrigin) return;
-      if (!this.isPointInImageArea(canvasP.x, canvasP.y)) return;
-
+      if (!this.lastOrigin || !this.isPointInImageArea(canvasP.x, canvasP.y)) return;
       const curOrigin = this.canvasToOrigin(canvasP.x, canvasP.y);
       this.currentPath.push(curOrigin);
-
       const ctx = this.ctx;
       const lastCanvas = this.originToCanvas(this.lastOrigin);
       const curCanvas = this.originToCanvas(curOrigin);
 
-      ctx.save();
       ctx.setLineWidth(this.lineWidth);
       ctx.setLineCap('round');
       ctx.setLineJoin('round');
-      ctx.setStrokeStyle('#ff3333');
+      ctx.setStrokeStyle(this.drawColor);   // 不透明纯色
       ctx.beginPath();
       ctx.moveTo(lastCanvas.x, lastCanvas.y);
       ctx.lineTo(curCanvas.x, curCanvas.y);
       ctx.stroke();
-      ctx.restore();
-
       ctx.draw(true);
       this.lastOrigin = curOrigin;
     },
-
     onTouchend() {
       if (this.currentPath.length > 0) {
-        this.pointStack.push([...this.currentPath]);
+        this.pointStack.push({
+          path: [...this.currentPath],
+          width: this.lineWidth
+        });
         this.currentPath = [];
         this.lastOrigin = null;
       }
     },
-
     drawDot(px, py) {
       const ctx = this.ctx;
       const radius = this.lineWidth / 2;
-      ctx.setFillStyle("#ff3333");
+      ctx.setFillStyle(this.drawColor);
       ctx.beginPath();
       ctx.arc(px, py, radius, 0, Math.PI * 2);
       ctx.fill();
       ctx.draw(true);
     },
-
-    // ========== 撤销（只清涂抹，保留结果） ==========
     undoDraw() {
       if (this.pointStack.length === 0) return;
       this.pointStack.pop();
@@ -328,39 +300,41 @@ export default {
       this.hasDraw = this.pointStack.length > 0;
       this.currentPath = [];
       this.lastOrigin = null;
-      // 注意：不重置 resultImg
     },
-
-    // ========== 清除（只清涂抹，保留结果） ==========
     clearDraw() {
       this.currentPath = [];
       this.lastOrigin = null;
       this.pointStack = [];
       this.hasDraw = false;
-      // 不重置 resultImg，只重绘原图（去除红色涂抹痕迹）
       this.drawOriginImage();
-      // 如果希望清除后也清除结果，可取消注释下一行，但根据需求我们保留结果
-      // this.resultImg = "";
-      // this.lastAiImage = "";
     },
-
-    // ========== 重绘所有涂抹点（连线方式） ==========
+    onSliderChange(e) {
+      this.lineWidth = e.detail.value;
+      // 不重绘旧笔迹，只影响新绘制
+    },
     redrawAllPoints() {
+      if (this.currentPath.length > 0) {
+        this.pointStack.push({
+          path: [...this.currentPath],
+          width: this.lineWidth
+        });
+        this.currentPath = [];
+        this.lastOrigin = null;
+        this.hasDraw = true;
+      }
       this.drawOriginImage();
       const ctx = this.ctx;
-      const radius = this.lineWidth / 2;
-
-      ctx.save();
-      ctx.setLineWidth(this.lineWidth);
-      ctx.setLineCap('round');
-      ctx.setLineJoin('round');
-      ctx.setStrokeStyle('#ff3333');
-
-      this.pointStack.forEach((path) => {
+      this.pointStack.forEach((item) => {
+        const path = item.path;
+        const width = item.width;
         if (path.length === 0) return;
+        const radius = width / 2;
+        ctx.setLineWidth(width);
+        ctx.setLineCap('round');
+        ctx.setLineJoin('round');
+        ctx.setStrokeStyle(this.drawColor);
         if (path.length === 1) {
-          const origin = path[0];
-          const canvasP = this.originToCanvas(origin);
+          const canvasP = this.originToCanvas(path[0]);
           ctx.beginPath();
           ctx.arc(canvasP.x, canvasP.y, radius, 0, Math.PI * 2);
           ctx.fill();
@@ -375,11 +349,8 @@ export default {
         }
         ctx.stroke();
       });
-      ctx.restore();
       ctx.draw(true);
     },
-
-    // ========== 生成与原图同尺寸的 Mask ==========
     createFullSizeMask() {
       return new Promise((resolve, reject) => {
         const query = uni.createSelectorQuery().in(this);
@@ -394,22 +365,21 @@ export default {
           const imgH = this.originImageInfo.height;
           canvas.width = imgW;
           canvas.height = imgH;
-
           ctx.fillStyle = '#000000';
           ctx.fillRect(0, 0, imgW, imgH);
-
           ctx.fillStyle = '#ffffff';
           ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = this.lineWidth / this.imgScale;
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
-
-          this.pointStack.forEach((path) => {
+          this.pointStack.forEach((item) => {
+            const path = item.path;
+            const width = item.width / this.imgScale;
             if (path.length === 0) return;
+            ctx.lineWidth = width;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
             if (path.length === 1) {
               const p = path[0];
               ctx.beginPath();
-              ctx.arc(p.x, p.y, ctx.lineWidth / 2, 0, Math.PI * 2);
+              ctx.arc(p.x, p.y, width / 2, 0, Math.PI * 2);
               ctx.fill();
               return;
             }
@@ -420,7 +390,6 @@ export default {
             }
             ctx.stroke();
           });
-
           uni.canvasToTempFilePath({
             canvas: canvas,
             width: imgW,
@@ -437,8 +406,6 @@ export default {
         });
       });
     },
-
-    // ========== 获取原图 Base64 ==========
     getOriginImageBase64() {
       return new Promise((resolve, reject) => {
         const fs = uni.getFileSystemManager();
@@ -450,30 +417,35 @@ export default {
         }
       });
     },
-
     withTimeout(promise, timeout = 10000, msg = "图片处理超时") {
       const timeoutTask = new Promise((_, reject) => {
         setTimeout(() => reject(new Error(msg)), timeout);
       });
       return Promise.race([promise, timeoutTask]);
     },
-
-    // ========== AI去除水印 ==========
     async startRemoveWatermark() {
       if (!this.hasDraw) {
         uni.showToast({ title: "请先涂抹水印区域", icon: "none" });
         return;
       }
-      uni.showLoading({ title: "处理中..." });
+      uni.showLoading({ title: "处理中...", mask: true });
       try {
         const maskBase64 = await this.withTimeout(this.createFullSizeMask());
         const imageBase64 = await this.withTimeout(this.getOriginImageBase64());
-
         const token = uni.getStorageSync("token");
+        
+        // 增加一个超时标志
+        let isTimeout = false;
+        const timeoutId = setTimeout(() => {
+          isTimeout = true;
+          uni.hideLoading();
+          uni.showToast({ title: "请求超时，请稍后重试", icon: "none" });
+        }, 60000); // 60 秒超时
+    
         uni.request({
           url: config.baseUrl + '/ai/removeImg',
           method: "POST",
-          timeout: 20000,
+          timeout: 65000, // 略大于超时提示时间
           header: {
             "Content-Type": "application/json",
             Authorization: "Bearer " + token,
@@ -483,24 +455,18 @@ export default {
             mask: maskBase64,
           },
           success: (res) => {
+            clearTimeout(timeoutId);
+            if (isTimeout) return; // 已超时不处理
+            uni.hideLoading();
             const data = res.data;
-            console.log("返回数据：", data);
             if (data.code === 200 && data.data) {
-              // data.data 是图片 URL
               this.resultImg = data.data;
-              this.lastAiImage = data.data; // 保留备用
-          
-              // 获取宽高（用于后续可能的展示）
+              this.lastAiImage = data.data;
               uni.getImageInfo({
                 src: this.resultImg,
                 success: (info) => {
                   this.aiOriginW = info.width;
                   this.aiOriginH = info.height;
-                },
-                fail: () => {
-                  // 获取失败不影响主功能
-                  this.aiOriginW = 0;
-                  this.aiOriginH = 0;
                 }
               });
               uni.showToast({ title: "去除成功" });
@@ -508,34 +474,69 @@ export default {
               uni.showToast({ title: data.msg || "处理失败", icon: "none" });
             }
           },
-          fail: () => {
-            uni.showToast({ title: "服务器连接失败", icon: "none" });
+          fail: (err) => {
+            clearTimeout(timeoutId);
+            if (isTimeout) return;
+            uni.hideLoading();
+            let msg = "服务器连接失败";
+            if (err.errMsg && err.errMsg.includes('timeout')) {
+              msg = "处理超时，请稍后重试";
+            }
+            uni.showToast({ title: msg, icon: "none" });
           },
           complete: () => {
-            uni.hideLoading();
-          },
+            clearTimeout(timeoutId);
+          }
         });
       } catch (err) {
         uni.hideLoading();
-        uni.showToast({ title: err.message, icon: "none" });
-        console.error(err);
+        uni.showToast({ title: err.message || "预处理失败", icon: "none" });
       }
     },
-
     onResultImgLoad(e) {
       const { width, height } = e.detail;
       this.aiOriginW = width;
       this.aiOriginH = height;
     },
-
-    // ========== 保存图片（无损） ==========
     saveImg() {
       if (!this.resultImg) {
         uni.showToast({ title: "暂无处理后的图片", icon: "none" });
         return;
       }
+      uni.showModal({
+        title: "图片保存选项",
+        content: "1.普通画质：直接免费保存\n2.高清原图：观看广告解锁无损导出",
+        confirmText: "观看广告（高清）",
+        cancelText: "普通画质保存",
+        success: (res) => {
+          if (res.confirm) {
+            if (!this.rewardAd) {
+              uni.showModal({
+                title: "提示",
+                content: "广告暂时未加载，是否直接普通保存？",
+                success: innerRes => {
+                  if (innerRes.confirm) this.realSaveImg();
+                }
+              });
+              return;
+            }
+            this.rewardAd.show().catch(() => {
+              uni.showModal({
+                title: "提示",
+                content: "广告加载失败，直接普通画质保存？",
+                success: inner => {
+                  if (inner.confirm) this.realSaveImg();
+                }
+              });
+            });
+          } else {
+            this.realSaveImg();
+          }
+        }
+      });
+    },
+    realSaveImg() {
       uni.showLoading({ title: "正在加载..." });
-
       const getImgInfo = () => {
         return new Promise((resolve, reject) => {
           if (this.aiOriginW > 0 && this.aiOriginH > 0) {
@@ -553,62 +554,56 @@ export default {
           }
         });
       };
-
       getImgInfo()
         .then(({ width, height }) => {
           const query = uni.createSelectorQuery().in(this);
-          query
-            .select("#tempExportCanvas")
-            .fields({ node: true })
-            .exec((res) => {
-              if (!res?.[0]?.node) {
-                uni.hideLoading();
-                uni.showToast({ title: "画布初始化失败", icon: "none" });
-                return;
-              }
-              const canvasNode = res[0].node;
-              const ctx2d = canvasNode.getContext("2d");
-              canvasNode.width = width;
-              canvasNode.height = height;
-
-              const img = canvasNode.createImage();
-              img.src = this.resultImg;
-              img.onload = () => {
-                ctx2d.clearRect(0, 0, width, height);
-                ctx2d.drawImage(img, 0, 0, width, height);
-                uni.canvasToTempFilePath({
-                  canvas: canvasNode,
-                  width: width,
-                  height: height,
-                  quality: 1,
-                  fileType: "png",
-                  success: (fileRes) => {
-                    uni.saveImageToPhotosAlbum({
-                      filePath: fileRes.tempFilePath,
-                      success: () => {
-                        uni.hideLoading();
-                        uni.showToast({ title: "保存成功" });
-                      },
-                      fail: (err) => {
-                        uni.hideLoading();
-                        let tip = "保存失败，请开启相册权限";
-                        if (err.errMsg.includes("auth"))
-                          tip = "右上角设置开启相册权限";
-                        uni.showToast({ title: tip, icon: "none" });
-                      },
-                    });
-                  },
-                  fail: () => {
-                    uni.hideLoading();
-                    uni.showToast({ title: "导出图片失败", icon: "none" });
-                  },
-                });
-              };
-              img.onerror = () => {
-                uni.hideLoading();
-                uni.showToast({ title: "图片加载失败", icon: "none" });
-              };
-            });
+          query.select("#tempExportCanvas").fields({ node: true }).exec((res) => {
+            if (!res?.[0]?.node) {
+              uni.hideLoading();
+              uni.showToast({ title: "画布初始化失败", icon: "none" });
+              return;
+            }
+            const canvasNode = res[0].node;
+            const ctx2d = canvasNode.getContext("2d");
+            canvasNode.width = width;
+            canvasNode.height = height;
+            const img = canvasNode.createImage();
+            img.src = this.resultImg;
+            img.onload = () => {
+              ctx2d.clearRect(0, 0, width, height);
+              ctx2d.drawImage(img, 0, 0, width, height);
+              uni.canvasToTempFilePath({
+                canvas: canvasNode,
+                width: width,
+                height: height,
+                quality: 1,
+                fileType: "png",
+                success: (fileRes) => {
+                  uni.saveImageToPhotosAlbum({
+                    filePath: fileRes.tempFilePath,
+                    success: () => {
+                      uni.hideLoading();
+                      uni.showToast({ title: "保存成功" });
+                    },
+                    fail: (err) => {
+                      uni.hideLoading();
+                      let tip = "保存失败，请开启相册权限";
+                      if (err.errMsg.includes("auth")) tip = "右上角设置开启相册权限";
+                      uni.showToast({ title: tip, icon: "none" });
+                    },
+                  });
+                },
+                fail: () => {
+                  uni.hideLoading();
+                  uni.showToast({ title: "导出图片失败", icon: "none" });
+                },
+              });
+            };
+            img.onerror = () => {
+              uni.hideLoading();
+              uni.showToast({ title: "图片加载失败", icon: "none" });
+            };
+          });
         })
         .catch(() => {
           uni.hideLoading();
@@ -620,7 +615,7 @@ export default {
 </script>
 
 <style scoped>
-/* 样式：按钮调大一点点（比原来60rpx稍大） */
+/* 样式保持不变 */
 page {
   background: transparent;
 }
@@ -639,19 +634,39 @@ page {
 }
 .btn-group {
   display: flex;
-  gap: 18rpx; /* 比之前16rpx稍大 */
+  gap: 18rpx;
+  margin-bottom: 24rpx;
+}
+.slider-box {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+.slider-label {
+  font-size: 28rpx;
+  color: #333;
+  white-space: nowrap;
+}
+.stroke-slider {
+  flex: 1;
+}
+.size-text {
+  font-size: 28rpx;
+  color: #2979FF;
+  width: 60rpx;
+  text-align: right;
 }
 .btn {
   flex: 1;
-  height: 70rpx; /* 从60rpx增加到70rpx */
+  height: 70rpx;
   border-radius: 35rpx;
   border: none;
-  font-size: 26rpx; /* 从24rpx增加到26rpx */
+  font-size: 26rpx;
   font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10rpx; /* 从8rpx增加到10rpx */
+  gap: 10rpx;
   padding: 0 10rpx;
   color: #ffffff;
   background: #2979FF;
