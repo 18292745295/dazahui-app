@@ -140,11 +140,17 @@ export default {
       return
     }
     this.getUserVipStatus();
-	this.fetchVipPrice();
+    this.fetchVipPrice();
   },
 
   onLoad() {
     this.getNavSize()
+  },
+  
+  // 新增页面隐藏钩子
+  onHide() {
+    // 离开当前页面，强制关闭弹窗
+    this.showModal = false;
   },
 
   // onShareAppMessage() {

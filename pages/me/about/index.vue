@@ -18,7 +18,7 @@
         <text class="stats-label">用户隐私保护</text>
       </view>
       <view class="stats-item">
-        <text class="stats-num">7×24</text>
+        <text class="stats-num">24×7</text>
         <text class="stats-label">客服在线</text>
       </view>
     </view>
@@ -45,7 +45,7 @@
       </view> -->
       <view class="menu-item">
         <text class="label">当前版本</text>
-        <text class="value">v1.0.0</text>
+        <text class="value">v1.1.0</text>
       </view>
       <view class="menu-item">
         <text class="label">技术支持</text>

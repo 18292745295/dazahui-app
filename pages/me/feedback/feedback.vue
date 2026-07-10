@@ -148,17 +148,18 @@ input:focus::placeholder, textarea:focus::placeholder {
   opacity: 0;
 }
 
+/* 缩小后的提交按钮样式 */
 .submit-btn {
   background: linear-gradient(90deg, #4F9DFF, #6FB9FF);
   border-radius: 100rpx;
   text-align: center;
-  padding: 28rpx 0;
-  margin-top: 30rpx;
+  padding: 20rpx 0; /* 原28rpx，减小垂直高度 */
+  margin-top: 24rpx; /* 原30rpx，微调上边距 */
 }
 
 .btn-text {
   color: #fff;
-  font-size: 32rpx;
+  font-size: 30rpx; /* 原32rpx，缩小文字 */
   font-weight: bold;
 }
 </style>
