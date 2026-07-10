@@ -45,7 +45,7 @@
       </view> -->
       <view class="menu-item">
         <text class="label">当前版本</text>
-        <text class="value">v1.1.0</text>
+        <text class="value">v1.2.0</text>
       </view>
       <view class="menu-item">
         <text class="label">技术支持</text>

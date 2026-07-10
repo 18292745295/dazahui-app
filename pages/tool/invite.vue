@@ -23,7 +23,7 @@
         <text class="rule-title">活动规则</text>
         <view class="rule-item">
           <text class="dot">•</text>
-          <text class="rule-text">成功邀请1位从未登录小程序的新用户，立即奖励5次使用次数</text>
+          <text class="rule-text">成功邀请1位从未登录小程序的新用户，立即奖励3次使用次数</text>
         </view>
         <view class="rule-item">
           <text class="dot">•</text>
@@ -122,9 +122,9 @@ export default {
 	onShareAppMessage() {
 	  const myUid = uni.getStorageSync('userId') || '';
 	  return {
-	    title: '大杂烩去水印，邀好友免费领5次高阶额度',
+	    title: '大杂烩去水印，邀好友免费领3次高阶额度',
 	    path: `/pages/index?inviteUid=${myUid}`,
-	    imageUrl: "/static/fenxiang.png"
+	    imageUrl: "https://api.dzhub.cn/img/fenxiang.png"
 	  }
 	},
   }

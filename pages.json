@@ -167,6 +167,12 @@
 		"style": {
 			"navigationBarTitleText": "我的订单"
 		}
+	},
+	{
+		"path": "pages/tool/img-add-watermark",
+		"style": {
+			"navigationBarTitleText": "图片添加水印"
+		}
 	}
 	// {
 	//   "path": "pages/agreement/index",

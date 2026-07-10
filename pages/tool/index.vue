@@ -28,6 +28,22 @@
         </view>
       </view>
 
+      <!-- 图片加水印（新增） -->
+      <!-- 图片加水印（新增） -->
+      <view class="menu-item" @click="goAddWatermark">
+        <view class="item-icon">
+          <!-- 把 edit-pencil 改为 edit-pen 实心用 edit-pen-fill -->
+          <u-icon name="edit-pen" size="48" color="#07C160"></u-icon>
+        </view>
+        <view class="item-text-wrap">
+          <text class="item-text main-text">图片加水印</text>
+          <text class="item-text sub-text">免费工具</text>
+        </view>
+        <view class="arrow-icon">
+          <u-icon name="arrow-right" size="18" color="#999"></u-icon>
+        </view>
+      </view>
+
       <!-- 更多功能 -->
       <view class="menu-item" @click="goCompress">
         <view class="item-icon">
@@ -153,15 +169,6 @@ export default {
     this.showModal = false;
   },
 
-  // onShareAppMessage() {
-  //   const myUid = uni.getStorageSync('userId') || '';
-  //   return {
-  //     title: '大杂烩去水印，邀好友免费领5次高阶额度',
-  //     path: `/pages/index?inviteUid=${myUid}`,
-  //     imageUrl: "/static/fenxiang.png"
-  //   }
-  // },
-
   methods: {
     getNavSize() {
       const sys = uni.getSystemInfoSync()
@@ -207,16 +214,16 @@ export default {
           header: { Authorization: 'Bearer ' + token },
           success: (res) => {
             if (res.data.code === 200) {
-              this.advancedText = res.data.data.advancedText || '邀请1位新用户，得5次额度'
+              this.advancedText = res.data.data.advancedText || '邀请1位新用户，得3次额度'
               this.vipPriceText = res.data.data.vipPriceText || '3.9元单日 / 12.9元月卡 / 69元年卡'
             } else {
-              this.advancedText = '邀请1位新用户，得5次额度'
+              this.advancedText = '邀请1位新用户，得3次额度'
               this.vipPriceText = '3.9元单日 / 12.9元月卡 / 69元年卡'
             }
             resolve()
           },
           fail: () => {
-            this.advancedText = '邀请1位新用户，得5次额度'
+            this.advancedText = '邀请1位新用户，得3次额度'
             this.vipPriceText = '3.9元单日 / 12.9元月卡 / 69元年卡'
             resolve()
           }
@@ -286,6 +293,29 @@ export default {
       });
     },
 
+    // 新增：图片加水印跳转方法
+    goAddWatermark() {
+      const token = getToken();
+      if (!token) {
+        setTimeout(() => {
+          uni.showModal({
+            title: '温馨提示',
+            content: '使用功能需要登录',
+            confirmText: '去登录',
+            cancelText: '返回首页',
+            success: (res) => {
+              if (res.confirm) {
+                uni.reLaunch({ url: '/pages/login' })
+              }
+            }
+          })
+        }, 200)
+        return;
+      }
+      // 跳转加水印页面，替换为你的实际页面路径
+      uni.navigateTo({ url: '/pages/tool/img-add-watermark' })
+    },
+
     handleUseNow() {
       this.showModal = false;
       setTimeout(() => {
@@ -335,31 +365,6 @@ export default {
 	      uni.showToast({ title: '请求失败', icon: 'none' })
 	    }
 	  })
-      // uni.request({
-      //   url: config.baseUrl + '/api/user/consumeTime',
-      //   method: 'POST',
-      //   header: {
-      //     Authorization: 'Bearer ' + token,
-      //     'Content-Type': 'application/json'
-      //   },
-      //   data: {
-      //     type: 'highWaterMark',
-      //     userId: userId,
-      //     uniqueId: uuid
-      //   },
-      //   success: (res) => {
-      //     if (res.data.code === 200) {
-      //       setTimeout(() => {
-      //         uni.navigateTo({ url: '/pages/watermark/index' })
-      //       }, 200)
-      //     } else {
-      //       uni.showToast({ title: res.data.msg, icon: 'none' })
-      //     }
-      //   },
-      //   fail: () => {
-      //     uni.showToast({ title: '请求失败', icon: 'none' })
-      //   }
-      // })
     },
 
     goCompress() {
@@ -414,6 +419,7 @@ export default {
   flex-wrap: wrap;
   justify-content: space-between;
   margin-top: 30rpx;
+  row-gap: 24rpx;
 }
 
 .menu-item {

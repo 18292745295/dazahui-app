@@ -100,7 +100,7 @@
 		</view>
         <view class="func-item disable" @click="showTip">
           <u-icon name="file-text" size="66rpx" color="#666"></u-icon>
-          <text class="func-text">更多功能敬请期待中...</text>
+          <text class="func-text">更多功能，请前往工具箱页签体验</text>
         </view>
       </view>
     </view>
@@ -162,6 +162,28 @@ export default {
   onShow(){
 	// 每次进入页面刷新公告
 	this.getNoticeList();
+	// 新增：小程序版本更新检测
+	const updateManager = uni.getUpdateManager();
+	updateManager.onCheckForUpdate(res => {
+	  if (res.hasUpdate) {
+	    updateManager.onUpdateReady(() => {
+	      uni.showModal({
+	        title: '版本更新提示',
+	        content: '小程序已发布新版本，修复多项功能并新增工具，立即更新？',
+	        confirmText: '马上更新',
+	        cancelText: '稍后再说',
+	        success: (res) => {
+	          if(res.confirm){
+	            updateManager.applyUpdate()
+	          }
+	        }
+	      })
+	    })
+	    updateManager.onUpdateFailed(() => {
+	      uni.showToast({ title: '更新失败，下拉页面刷新', icon: 'none' })
+	    })
+	  }
+	})
   },
   
   methods: {
@@ -217,7 +239,10 @@ export default {
 	},
 
     showTip() {
-      uni.showToast({ title: '功能正在开发，敬请期待', icon: 'none' })
+      // uni.showToast({ title: '功能正在开发，敬请期待', icon: 'none' });
+	   uni.switchTab({
+	      url: '/pages/tool/index'
+	   })
     }
   }
 }
