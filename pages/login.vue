@@ -47,7 +47,7 @@
     </view>
 
     <view class="version-info">
-      <text>v1.2.1</text>
+      <text>v1.2.0</text>
     </view>
   </view>
 </template>

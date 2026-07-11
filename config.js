@@ -11,7 +11,7 @@ module.exports = {
     // 应用名称
     name: "dazahui-app",
     // 应用版本
-    version: "1.2.1",
+    version: "1.0.0",
     // 应用logo
     logo: "https://api.dzhub.cn/img/logo.png",
     // 官方网站
