@@ -11,9 +11,9 @@
     <!-- 动态占位 -->
     <view :style="{ height: topSpace + 'rpx' }"></view>
 
-    <!-- 两列卡片式功能菜单 -->
+    <!-- 两列卡片式功能菜单（无重复Word转PDF） -->
     <view class="menu-wrap">
-      <!-- 图片去水印（高阶功能） -->
+      <!-- 图片去水印（高阶VIP） -->
       <view class="menu-item" @click="handleWatermarkClick">
         <view class="vip-tag">VIP</view>
         <view class="item-icon">
@@ -28,11 +28,24 @@
         </view>
       </view>
 
-      <!-- 图片加水印（新增） -->
-      <!-- 图片加水印（新增） -->
+      <!-- PDF转Word（VIP特权） -->
+      <!-- <view class="menu-item" @click="handlePdfConvertClick">
+        <view class="vip-tag">VIP</view>
+        <view class="item-icon">
+          <u-icon name="file-text" size="48" color="#999"></u-icon>
+        </view>
+        <view class="item-text-wrap">
+          <text class="item-text main-text">PDF转Word</text>
+          <text class="item-text sub-text">VIP特权</text>
+        </view>
+        <view class="arrow-icon">
+          <u-icon name="arrow-right" size="18" color="#999"></u-icon>
+        </view>
+      </view> -->
+
+      <!-- 图片加水印（免费） -->
       <view class="menu-item" @click="goAddWatermark">
         <view class="item-icon">
-          <!-- 把 edit-pencil 改为 edit-pen 实心用 edit-pen-fill -->
           <u-icon name="edit-pen" size="48" color="#07C160"></u-icon>
         </view>
         <view class="item-text-wrap">
@@ -56,7 +69,7 @@
       </view>
     </view>
 
-    <!-- ========== 自定义弹窗 ========== -->
+    <!-- ========== 自定义VIP弹窗 ========== -->
     <view class="custom-modal" v-if="showModal" @touchmove.stop.prevent>
       <view class="modal-mask" @click="showModal = false"></view>
       <view class="modal-box">
@@ -71,7 +84,8 @@
             </view>
             <view class="plan-text">
               <text class="plan-title">{{ modalFreeTitle }}</text>
-              <text class="plan-desc">{{ advancedText }}</text>
+              <!-- 单独换行 -->
+              <text class="plan-desc block-desc">{{ advancedText }}</text>
             </view>
           </view>
 
@@ -81,12 +95,13 @@
             </view>
             <view class="plan-text">
               <text class="plan-title">VIP无限畅用</text>
-              <text class="plan-desc">{{ vipPriceText }}</text>
+              <!-- 单独换行 -->
+              <text class="plan-desc block-desc">{{ vipPriceText }}</text>
             </view>
           </view>
         </view>
 
-        <!-- 底部按钮（根据是否有剩余次数动态变化） -->
+        <!-- 底部操作按钮 -->
         <view class="modal-btns" :class="{ 'three-btns': hasRemainTimes }">
           <view v-if="hasRemainTimes" class="modal-btn btn-use" @click="handleUseNow">
             立即使用
@@ -116,22 +131,18 @@ export default {
       showModal: false,
       advancedText: '邀请1位新用户，得5次额度',
       vipPriceText: '3.9元单日 / 12.9元月卡 / 69元年卡',
-      hasRemainTimes: false
+      hasRemainTimes: false,
+      // 标记当前点击的工具，用于弹窗「立即使用」区分跳转
+      currentToolType: ''
     }
   },
 
   computed: {
     modalTitle() {
-      if (this.hasRemainTimes) {
-        return `剩余 ${this.advancedNum} 次免费机会`
-      }
-      return '次数已耗尽'
+      return this.hasRemainTimes ? `剩余 ${this.advancedNum} 次免费机会` : '次数已耗尽'
     },
     modalFreeTitle() {
-      if (this.hasRemainTimes) {
-        return '免费剩余次数'
-      }
-      return '免费领取次数'
+      return this.hasRemainTimes ? '免费剩余次数' : '免费领取次数'
     }
   },
 
@@ -145,11 +156,8 @@ export default {
           confirmText: '去登录',
           cancelText: '返回首页',
           success: (res) => {
-            if (res.confirm) {
-              uni.reLaunch({ url: '/pages/login' })
-            } else {
-              uni.switchTab({ url: '/pages/index' })
-            }
+            if (res.confirm) uni.reLaunch({ url: '/pages/login' })
+            else uni.switchTab({ url: '/pages/index' })
           }
         })
       }, 200)
@@ -163,13 +171,13 @@ export default {
     this.getNavSize()
   },
   
-  // 新增页面隐藏钩子
   onHide() {
-    // 离开当前页面，强制关闭弹窗
     this.showModal = false;
+    this.currentToolType = '';
   },
 
   methods: {
+    // 顶部导航适配
     getNavSize() {
       const sys = uni.getSystemInfoSync()
       this.statusBarHeight = sys.statusBarHeight
@@ -187,15 +195,14 @@ export default {
       // #endif
     },
 
+    // 获取用户VIP、免费次数
     getUserVipStatus() {
       const token = uni.getStorageSync('token')
       if (!token) return
       uni.request({
         url: config.baseUrl + '/api/user/getUserInfo',
         method: 'GET',
-        header: {
-          Authorization: 'Bearer ' + token
-        },
+        header: { Authorization: 'Bearer ' + token },
         success: (res) => {
           if (res.data.code === 200) {
             this.vipLevel = res.data.data.vipLevel
@@ -205,6 +212,7 @@ export default {
       })
     },
     
+    // 获取套餐文案
     fetchVipPrice() {
       const token = getToken()
       return new Promise((resolve) => {
@@ -231,8 +239,8 @@ export default {
       })
     },
 
+    // 图片去水印点击
     handleWatermarkClick() {
-      console.log('点击卡片触发成功');
       const token = getToken();
       if (!token) {
         setTimeout(() => {
@@ -242,11 +250,8 @@ export default {
             confirmText: '去登录',
             cancelText: '返回首页',
             success: (res) => {
-              if (res.confirm) {
-                uni.reLaunch({ url: '/pages/login' })
-              } else {
-                uni.switchTab({ url: '/pages/index' })
-              }
+              if (res.confirm) uni.reLaunch({ url: '/pages/login' })
+              else uni.switchTab({ url: '/pages/index' })
             }
           })
         }, 200)
@@ -256,9 +261,7 @@ export default {
       uni.request({
         url: config.baseUrl + '/api/user/getUserInfo',
         method: 'GET',
-        header: {
-          Authorization: 'Bearer ' + token
-        },
+        header: { Authorization: 'Bearer ' + token },
         success: (res) => {
           if (res.data.code !== 200) {
             uni.showToast({ title: res.data.msg || '获取信息失败', icon: 'none' });
@@ -269,31 +272,118 @@ export default {
           const vipLevel = userInfo.vipLevel || 0;
           this.vipLevel = vipLevel;
           this.advancedNum = advancedNum;
-          console.log('vipLevel:', vipLevel, '剩余次数:', advancedNum);
     
+          // VIP直接进入
           if ([1, 2, 3].includes(vipLevel)) {
-            console.log('会员用户，直接跳转');
-            setTimeout(() => {
-              uni.navigateTo({ url: '/pages/watermark/index' })
-            }, 200)
+            setTimeout(() => uni.navigateTo({ url: '/pages/watermark/index' }), 200)
             return;
           }
-    
-          uni.hideToast();
-          uni.hideLoading();
-          
+          // 标记当前工具
+          this.currentToolType = 'watermark';
           this.hasRemainTimes = advancedNum > 0;
-          
           this.showModal = true;
         },
-        fail: (err) => {
-          console.error('请求用户信息失败:', err);
-          uni.showToast({ title: '网络异常，请重试', icon: 'none' });
-        }
+        fail: () => uni.showToast({ title: '网络异常，请重试', icon: 'none' })
       });
     },
 
-    // 新增：图片加水印跳转方法
+    // PDF转Word点击
+    handlePdfConvertClick() {
+      const token = getToken();
+      if (!token) {
+        setTimeout(() => {
+          uni.showModal({
+            title: '温馨提示',
+            content: '使用功能需要登录',
+            confirmText: '去登录',
+            cancelText: '返回首页',
+            success: (res) => {
+              if (res.confirm) uni.reLaunch({ url: '/pages/login' })
+            }
+          })
+        }, 200)
+        return;
+      }
+    
+      uni.request({
+        url: config.baseUrl + '/api/user/getUserInfo',
+        method: 'GET',
+        header: { Authorization: 'Bearer ' + token },
+        success: (res) => {
+          if (res.data.code !== 200) {
+            uni.showToast({ title: res.data.msg || '获取信息失败', icon: 'none' });
+            return;
+          }
+          const userInfo = res.data.data;
+          const advancedNum = userInfo.advancedNum || 0;
+          const vipLevel = userInfo.vipLevel || 0;
+          this.vipLevel = vipLevel;
+          this.advancedNum = advancedNum;
+    
+          if ([1, 2, 3].includes(vipLevel)) {
+            setTimeout(() => uni.navigateTo({ url: '/pages/tool/pdf-to-word' }), 200)
+            return;
+          }
+          this.currentToolType = 'pdf2word';
+          this.hasRemainTimes = advancedNum > 0;
+          this.showModal = true;
+        },
+        fail: () => uni.showToast({ title: '网络异常，请重试', icon: 'none' })
+      });
+    },
+
+    // 弹窗「立即使用」根据标记跳转对应页面
+    handleUseNow() {
+      this.showModal = false;
+      setTimeout(() => {
+        switch(this.currentToolType) {
+          case 'watermark':
+            this.consumeWatermarkTime();
+            break;
+          case 'pdf2word':
+            uni.navigateTo({ url: '/pages/tool/pdf-to-word' });
+            break;
+        }
+      }, 200);
+    },
+
+    // 邀请好友
+    handleInviteFriend() {
+      this.showModal = false;
+      setTimeout(() => uni.navigateTo({ url: '/pages/tool/invite' }), 200);
+    },
+
+    // 开通VIP
+    handleOpenVip() {
+      this.showModal = false;
+      setTimeout(() => uni.navigateTo({ url: '/pages/tool/vip' }), 200);
+    },
+
+    // 图片去水印消耗免费次数
+    consumeWatermarkTime() {
+      const token = getToken();
+      const userId = uni.getStorageSync('userId');
+      const uuid = this.generateUUID();
+      uni.request({
+        url: config.baseUrl + '/api/user/getUserInfo',
+        method: 'GET',
+        header: {
+          Authorization: 'Bearer ' + token,
+          'Content-Type': 'application/json'
+        },
+        data: { userId, uniqueId: uuid },
+        success: (res) => {
+          if (res.data.code === 200 && res.data.data.advancedNum > 0) {
+            setTimeout(() => uni.navigateTo({ url: '/pages/watermark/index' }), 200)
+          } else {
+            uni.showToast({ title: '免费次数已耗尽', icon: 'none' })
+          }
+        },
+        fail: () => uni.showToast({ title: '请求失败', icon: 'none' })
+      })
+    },
+
+    // 免费工具：图片加水印
     goAddWatermark() {
       const token = getToken();
       if (!token) {
@@ -304,67 +394,13 @@ export default {
             confirmText: '去登录',
             cancelText: '返回首页',
             success: (res) => {
-              if (res.confirm) {
-                uni.reLaunch({ url: '/pages/login' })
-              }
+              if (res.confirm) uni.reLaunch({ url: '/pages/login' })
             }
           })
         }, 200)
         return;
       }
-      // 跳转加水印页面，替换为你的实际页面路径
       uni.navigateTo({ url: '/pages/tool/img-add-watermark' })
-    },
-
-    handleUseNow() {
-      this.showModal = false;
-      setTimeout(() => {
-        this.consumeWatermarkTime();
-      }, 200);
-    },
-
-    handleInviteFriend() {
-      this.showModal = false;
-      setTimeout(() => {
-        uni.navigateTo({ url: '/pages/tool/invite' });
-      }, 200);
-    },
-
-    handleOpenVip() {
-      this.showModal = false;
-      setTimeout(() => {
-        uni.navigateTo({ url: '/pages/tool/vip' });
-      }, 200);
-    },
-
-    consumeWatermarkTime() {
-      const token = getToken();
-      const userId = uni.getStorageSync('userId');
-      const uuid = this.generateUUID();
-	  uni.request({
-	    url: config.baseUrl + '/api/user/getUserInfo',
-	    method: 'GET',
-	    header: {
-	      Authorization: 'Bearer ' + token,
-	      'Content-Type': 'application/json'
-	    },
-	    data: {
-	      userId: userId,
-	      uniqueId: uuid
-	    },
-	    success: (res) => {
-	      if (res.data.code === 200 && res.data.data.advancedNum > 0) {
-	        setTimeout(() => {
-	          uni.navigateTo({ url: '/pages/watermark/index' })
-	        }, 200)
-	      } else {
-	        uni.showToast({ title: '免费次数已耗尽', icon: 'none' })
-	      }
-	    },
-	    fail: () => {
-	      uni.showToast({ title: '请求失败', icon: 'none' })
-	    }
-	  })
     },
 
     goCompress() {
@@ -494,7 +530,7 @@ export default {
   transform: translateY(-50%);
 }
 
-/* ========== 自定义弹窗 ========== */
+/* 弹窗全局样式 */
 .custom-modal {
   position: fixed;
   top: 0;
@@ -506,7 +542,6 @@ export default {
   justify-content: center;
   z-index: 1000;
 }
-
 .modal-mask {
   position: absolute;
   top: 0;
@@ -515,7 +550,6 @@ export default {
   height: 100%;
   background: rgba(0, 0, 0, 0.5);
 }
-
 .modal-box {
   position: relative;
   width: 620rpx;
@@ -525,7 +559,6 @@ export default {
   overflow: hidden;
   box-shadow: 0 20rpx 60rpx rgba(0, 0, 0, 0.15);
 }
-
 .modal-header-gradient {
   width: 100%;
   background: linear-gradient(#d4e8ff, #ffffff);
@@ -533,35 +566,26 @@ export default {
   border-top-left-radius: 28rpx;
   border-top-right-radius: 28rpx;
 }
-
 .modal-title {
   font-size: 38rpx;
   font-weight: 600;
   color: #1a1a1a;
   text-align: center;
-  padding: 0rpx;
 }
-
 .modal-content {
   padding: 0 40rpx 40rpx;
   display: flex;
   flex-direction: column;
   gap: 24rpx;
 }
-
 .plan-card {
   display: flex;
   align-items: center;
   border-radius: 20rpx;
   padding: 32rpx 28rpx;
 }
-.free-card {
-  background: #f0fbf4;
-}
-.vip-card {
-  background: #fffbf0;
-}
-
+.free-card { background: #f0fbf4; }
+.vip-card { background: #fffbf0; }
 .plan-icon {
   width: 72rpx;
   height: 72rpx;
@@ -572,26 +596,21 @@ export default {
   margin-right: 24rpx;
   flex-shrink: 0;
 }
-.free-icon {
-  background: #36c862;
-}
-.vip-icon {
-  background: #ffc845;
-}
+.free-icon { background: #36c862; }
+.vip-icon { background: #ffc845; }
 .vip-text {
   font-size: 28rpx;
   font-weight: bold;
   color: #995c00;
 }
-
 .plan-text {
-  display: flex;
-  flex-direction: column;
+  flex: 1;
 }
 .plan-title {
   font-size: 34rpx;
   font-weight: 600;
   color: #111;
+  display: block;
   margin-bottom: 8rpx;
 }
 .plan-desc {
@@ -599,14 +618,16 @@ export default {
   color: #666;
   line-height: 1.5;
 }
-
-/* ========== 按钮样式（调小版） ========== */
+/* 强制单独换行 */
+.block-desc {
+  display: block;
+  word-break: break-all;
+}
 .modal-btns {
   display: flex;
   gap: 16rpx;
   padding: 0 40rpx 32rpx;
 }
-
 .modal-btn {
   flex: 1;
   height: 72rpx;
@@ -618,7 +639,6 @@ export default {
   font-weight: 500;
   padding: 0 12rpx;
 }
-
 .btn-cancel {
   border: 2rpx solid #2979FF;
   color: #2979FF;
@@ -634,8 +654,6 @@ export default {
   color: #fff;
   font-weight: 600;
 }
-
-/* 三个按钮时，宽度自适应 */
 .modal-btns.three-btns .modal-btn {
   flex: 1;
   min-width: 0;

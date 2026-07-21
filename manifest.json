@@ -2,7 +2,7 @@
     "name" : "大杂烩去水印",
     "appid" : "wxcefec6dceb16f065",
     "description" : "",
-    "versionName" : "1.2.1",
+    "versionName" : "1.2.2",
     "versionCode" : "100",
     "transformPx" : false,
     "app-plus" : {
@@ -40,25 +40,27 @@
         }
     },
     "quickapp" : {},
-    "mp-weixin" : {
-        "appid" : "wxcefec6dceb16f065",
-        "setting" : {
-            "urlCheck" : false,
-            "es6" : false,
-            "minified" : true,
-            "postcss" : true
+    "mp-weixin": {
+        "appid": "wxcefec6dceb16f065",
+        "setting": {
+            "urlCheck": false,
+            "es6": true,
+            "minified": true,
+            "postcss": true,
+            "minifyWXSS": true,
+            "minBaseLibraryVersion": "2.23.0"
         },
-        "optimization" : {
-            "subPackages" : true
+        "optimization": {
+            "subPackages": true
         },
-        "usingComponents" : true,
-        "requiredPrivateInfos" : [], // 开启登录权限
-		"permission": {
-		    "scope.writePhotosAlbum": {
-		      "desc": "保存图片、视频到手机相册"
-		    }
-		},
-		"lazyCodeLoading": "requiredComponents"
+        "usingComponents": true,
+        "requiredPrivateInfos": [],
+        "permission": {
+            "scope.writePhotosAlbum": {
+                "desc": "保存图片、视频到手机相册"
+            }
+        },
+        "lazyCodeLoading": "requiredComponents"
     },
     "vueVersion" : "2",
     "h5" : {

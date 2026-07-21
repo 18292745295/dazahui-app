@@ -136,6 +136,12 @@
 	  }
 	},
 	{
+	  "path": "pages/parse/indexs",
+	  "style": {
+	    "navigationBarTitleText": "视频去水印新版"
+	  }
+	},
+	{
 	  "path": "pages/tool/index",
 	  "style": {
 	    "navigationBarTitleText": "水印处理222",
@@ -172,6 +178,12 @@
 		"path": "pages/tool/img-add-watermark",
 		"style": {
 			"navigationBarTitleText": "图片添加水印"
+		}
+	},
+	{
+		"path": "pages/tool/pdf-to-word",
+		"style": {
+			"navigationBarTitleText": "PDF转Word"
 		}
 	}
 	// {

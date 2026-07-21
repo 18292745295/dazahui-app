@@ -42,7 +42,7 @@
 		  <view class="banner-item">
 		    <view class="banner-left">
 		      <text class="banner-tit">💡 视频用法</text>
-		      <text class="banner-desc">复制/粘贴链接 → 视频解析 → 保存</text>
+		      <text class="banner-desc">粘贴链接 → 解析 → 保存，支持30+平台</text>
 		    </view>
 		    <view class="banner-icon">
 		      <u-icon name="info" size="36" color="#2979ff"></u-icon>
@@ -94,7 +94,11 @@
           <u-icon name="photo" size="66rpx" color="#fff"></u-icon>
           <text class="func-text">图片去水印</text>
         </view>
-		<view class="func-item active" @click="goVides">
+		<!-- <view class="func-item active" @click="goVides">
+		  <u-icon name="movie" size="66rpx" color="#fff"></u-icon>
+		  <text class="func-text">视频去水印</text>
+		</view> -->
+		<view class="func-item active" @click="goVidesAll">
 		  <u-icon name="movie" size="66rpx" color="#fff"></u-icon>
 		  <text class="func-text">视频去水印</text>
 		</view>
@@ -236,6 +240,10 @@ export default {
 	
 	goVides() {
 		uni.navigateTo({ url: '/pages/parse/index' })
+	},
+	
+	goVidesAll() {
+		uni.navigateTo({ url: '/pages/parse/indexs' })
 	},
 
     showTip() {

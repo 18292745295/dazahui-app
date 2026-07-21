@@ -102,7 +102,8 @@ export default {
       lastOrigin: null,
       rewardAd: null,
       // 不透明红色
-      drawColor: '#FF0000'
+      drawColor: '#FF0000',
+	  saveProgress: 0
     };
   },
   onLoad() {
@@ -150,6 +151,7 @@ export default {
         that.rewardAd.load();
       });
     },
+    // ========== 修改点：增加文件大小校验（不超过2MB）==========
     chooseImage() {
       console.log('选图按钮被点击');
       if (typeof uni.chooseMedia === 'function') {
@@ -159,7 +161,14 @@ export default {
           sourceType: ['album'],
           sizeType: ['original'],
           success: (res) => {
-            const tempPath = res.tempFiles[0].tempFilePath;
+            const tempFile = res.tempFiles[0];
+            const tempPath = tempFile.tempFilePath;
+            const size = tempFile.size; // 字节
+            // 校验大小
+            if (size > 2 * 1024 * 1024) {
+              uni.showToast({ title: '图片大小不能超过2MB', icon: 'none' });
+              return;
+            }
             this.handleSelectedImage(tempPath);
           },
           fail: (err) => {
@@ -182,7 +191,23 @@ export default {
           sourceType: ['album'],
           success: (res) => {
             const tempPath = res.tempFilePaths[0];
-            this.handleSelectedImage(tempPath);
+            // 使用 getFileInfo 获取文件大小
+            uni.getFileInfo({
+              filePath: tempPath,
+              success: (info) => {
+                if (info.size > 2 * 1024 * 1024) {
+                  uni.showToast({ title: '图片大小不能超过2MB', icon: 'none' });
+                  return;
+                }
+                this.handleSelectedImage(tempPath);
+              },
+              fail: () => {
+                // 如果获取大小失败，给出提示并继续（或阻止，这里选择继续并提示）
+                uni.showToast({ title: '无法获取文件大小，请重试', icon: 'none' });
+                // 若想严格限制，可在此 return，否则继续
+                this.handleSelectedImage(tempPath);
+              }
+            });
           },
           fail: (err) => {
             let msg = '选择图片失败';
@@ -195,6 +220,7 @@ export default {
         uni.showToast({ title: '选择图片异常，请重试', icon: 'none' });
       }
     },
+    // ========== 其余方法保持不变 ==========
     handleSelectedImage(tempPath) {
       this.resultImg = "";
       this.lastAiImage = "";
@@ -498,118 +524,128 @@ export default {
       this.aiOriginW = width;
       this.aiOriginH = height;
     },
+    // ========== 修复后的保存方法（已包含权限处理）==========
     saveImg() {
       if (!this.resultImg) {
         uni.showToast({ title: "暂无处理后的图片", icon: "none" });
         return;
       }
-      uni.showModal({
-        title: "图片保存选项",
-        content: "1.普通画质：直接免费保存\n2.高清原图：观看广告解锁无损导出",
-        confirmText: "观看广告（高清）",
-        cancelText: "普通画质保存",
-        success: (res) => {
-          if (res.confirm) {
-            if (!this.rewardAd) {
-              uni.showModal({
-                title: "提示",
-                content: "广告暂时未加载，是否直接普通保存？",
-                success: innerRes => {
-                  if (innerRes.confirm) this.realSaveImg();
+      // 直接尝试保存，不再预检权限（解决荣耀等安卓13+权限状态不准问题）
+      this.realSaveImg().catch(err => {
+        const errMsg = (err && (err.errMsg || err.message || String(err))) || '';
+        // 判断是否因权限/拒绝导致
+        const isPermissionError = errMsg.includes('auth') || 
+                                  errMsg.includes('permission') || 
+                                  errMsg.includes('denied') || 
+                                  errMsg.includes('fail') ||
+                                  errMsg.includes('存储');
+        if (isPermissionError) {
+          uni.showModal({
+            title: '需要相册权限',
+            content: '保存图片需要相册存储权限，请前往系统设置开启',
+            confirmText: '去设置',
+            cancelText: '取消',
+            success: (res) => {
+              if (res.confirm) {
+                // 小程序环境
+                if (typeof uni.openSetting === 'function') {
+                  uni.openSetting();
+                } else if (typeof plus !== 'undefined' && plus.runtime) {
+                  // App 环境：跳转系统设置
+                  plus.runtime.openURL('app-settings:');
                 }
-              });
-              return;
+              }
             }
-            this.rewardAd.show().catch(() => {
-              uni.showModal({
-                title: "提示",
-                content: "广告加载失败，直接普通画质保存？",
-                success: inner => {
-                  if (inner.confirm) this.realSaveImg();
-                }
-              });
-            });
-          } else {
-            this.realSaveImg();
-          }
+          });
+        } else {
+          uni.showToast({ title: '保存失败: ' + errMsg, icon: 'none' });
         }
       });
     },
-    realSaveImg() {
-      uni.showLoading({ title: "正在加载..." });
-      const getImgInfo = () => {
-        return new Promise((resolve, reject) => {
-          if (this.aiOriginW > 0 && this.aiOriginH > 0) {
-            resolve({ width: this.aiOriginW, height: this.aiOriginH });
-          } else {
-            uni.getImageInfo({
-              src: this.resultImg,
-              success: (info) => {
-                this.aiOriginW = info.width;
-                this.aiOriginH = info.height;
-                resolve({ width: info.width, height: info.height });
-              },
-              fail: reject,
+
+    async realSaveImg() {
+      uni.showLoading({ title: "图片保存中...", mask: true });
+      let filePath = "";
+      try {
+        // ---------- 处理网络图片 ----------
+        if (this.resultImg.startsWith("http")) {
+          const downloadRes = await new Promise((resolve, reject) => {
+            uni.downloadFile({
+              url: this.resultImg,
+              success: resolve,
+              fail: reject
             });
-          }
-        });
-      };
-      getImgInfo()
-        .then(({ width, height }) => {
-          const query = uni.createSelectorQuery().in(this);
-          query.select("#tempExportCanvas").fields({ node: true }).exec((res) => {
-            if (!res?.[0]?.node) {
-              uni.hideLoading();
-              uni.showToast({ title: "画布初始化失败", icon: "none" });
-              return;
-            }
-            const canvasNode = res[0].node;
-            const ctx2d = canvasNode.getContext("2d");
-            canvasNode.width = width;
-            canvasNode.height = height;
-            const img = canvasNode.createImage();
-            img.src = this.resultImg;
-            img.onload = () => {
-              ctx2d.clearRect(0, 0, width, height);
-              ctx2d.drawImage(img, 0, 0, width, height);
-              uni.canvasToTempFilePath({
-                canvas: canvasNode,
-                width: width,
-                height: height,
-                quality: 1,
-                fileType: "png",
-                success: (fileRes) => {
-                  uni.saveImageToPhotosAlbum({
-                    filePath: fileRes.tempFilePath,
-                    success: () => {
-                      uni.hideLoading();
-                      uni.showToast({ title: "保存成功" });
-                    },
-                    fail: (err) => {
-                      uni.hideLoading();
-                      let tip = "保存失败，请开启相册权限";
-                      if (err.errMsg.includes("auth")) tip = "右上角设置开启相册权限";
-                      uni.showToast({ title: tip, icon: "none" });
-                    },
-                  });
-                },
-                fail: () => {
-                  uni.hideLoading();
-                  uni.showToast({ title: "导出图片失败", icon: "none" });
-                },
-              });
-            };
-            img.onerror = () => {
-              uni.hideLoading();
-              uni.showToast({ title: "图片加载失败", icon: "none" });
-            };
           });
-        })
-        .catch(() => {
-          uni.hideLoading();
-          uni.showToast({ title: "获取图片信息失败", icon: "none" });
+          filePath = downloadRes.tempFilePath;
+        } 
+        // ---------- 处理本地临时路径 ----------
+        else if (this.resultImg.startsWith("wxfile://") || this.resultImg.startsWith("/")) {
+          filePath = this.resultImg;
+        } 
+        // ---------- 处理 Base64 图片 ----------
+        else if (this.resultImg.startsWith("data:image")) {
+          const base64Str = this.resultImg.split(",")[1];
+          
+          // 【App 专用】使用 plus.io 写入公共目录（相册可读）
+          if (typeof plus !== 'undefined' && plus.io) {
+            const publicDir = plus.io.PUBLIC_PICTURES; // 公共图片目录
+            const fileName = `watermark_${Date.now()}.png`;
+            // 获取文件系统
+            const fs = await new Promise((resolve, reject) => {
+              plus.io.requestFileSystem(plus.io.PUBLIC_PICTURES, (fs) => {
+                resolve(fs);
+              }, (e) => {
+                reject(new Error('获取文件系统失败: ' + e.message));
+              });
+            });
+            // 创建文件
+            const entry = await new Promise((resolve, reject) => {
+              fs.root.getFile(fileName, { create: true }, (entry) => {
+                resolve(entry);
+              }, (e) => {
+                reject(new Error('创建文件失败: ' + e.message));
+              });
+            });
+            // 写入数据
+            await new Promise((resolve, reject) => {
+              entry.createWriter((writer) => {
+                writer.onwriteend = () => resolve();
+                writer.onerror = (e) => reject(new Error('写入文件失败: ' + e.message));
+                writer.write(base64Str);
+              });
+            });
+            // 拼接完整路径（供 uni.saveImageToPhotosAlbum 使用）
+            filePath = plus.io.convertLocalFileSystemURL(publicDir + '/' + fileName);
+          } 
+          // 【小程序 / H5 通用】写入临时目录
+          else {
+            const fs = uni.getFileSystemManager();
+            const tempPath = `${uni.env.USER_DATA_PATH}/save_temp_img.png`;
+            fs.writeFileSync(tempPath, base64Str, "base64");
+            filePath = tempPath;
+          }
+        } else {
+          throw new Error("不支持的图片地址格式");
+        }
+
+        // ---------- 保存到相册 ----------
+        await new Promise((resolve, reject) => {
+          uni.saveImageToPhotosAlbum({
+            filePath: filePath,
+            success: resolve,
+            fail: reject
+          });
         });
-    },
+
+        uni.hideLoading();
+        uni.showToast({ title: "图片保存成功" });
+      } catch (err) {
+        uni.hideLoading();
+        console.error("保存失败：", err);
+        // 将错误抛出给调用方处理
+        throw err;
+      }
+    }
   },
 };
 </script>

@@ -38,16 +38,22 @@
         </view>
       </button>
 
-      <view class="footer-tips">
-        <text>登录即代表同意</text>
-        <text class="link" @click="showAgreement">《用户协议》</text>
-        <text>和</text>
-        <text class="link" @click="showPrivacy">《隐私政策》</text>
+      <!-- 勾选框移到登录按钮下方，绑定抖动动画class，删除红色提示 -->
+      <view class="agree-box" :class="{shake: needShake}">
+        <view class="checkbox" :class="{checked: isAgree}" @click="toggleAgree">
+          <text v-if="isAgree" class="check-icon">✓</text>
+        </view>
+        <view class="agree-text">
+          <text>我已阅读并同意</text>
+          <text class="link" @click="showAgreement">《用户协议》</text>
+          <text>和</text>
+          <text class="link" @click="showPrivacy">《隐私政策》</text>
+        </view>
       </view>
     </view>
 
     <view class="version-info">
-      <text>v1.2.1</text>
+      <text>v1.3.0</text>
     </view>
   </view>
 </template>
@@ -56,6 +62,12 @@
 import { setToken } from '@/utils/auth'
 import config from '@/config'
 export default {
+  data() {
+    return {
+      isAgree: false,
+      needShake: false // 控制抖动动画
+    }
+  },
   onLoad() {
     const token = uni.getStorageSync('token')
     if (token) {
@@ -63,7 +75,22 @@ export default {
     }
   },
   methods: {
+    toggleAgree() {
+      this.isAgree = !this.isAgree
+      // 勾选后取消抖动状态
+      if(this.needShake) this.needShake = false
+    },
     async wxLogin(e) {
+      // 未勾选，触发抖动
+      if (!this.isAgree) {
+        this.needShake = true
+        // 300ms后关闭抖动
+        setTimeout(() => {
+          this.needShake = false
+        }, 300)
+        uni.showToast({ title: "请先同意用户协议与隐私政策", icon: "none" })
+        return
+      }
       if (e && e.detail && e.detail.userInfo) {
         this.doLogin()
       } else {
@@ -121,24 +148,12 @@ export default {
       }
     },
 
-
-
     showAgreement() {
-		uni.navigateTo({ url: '/pages/me/disclaimer/disclaimer' });
-      // uni.showModal({
-      //   title: '用户协议',
-      //   content: '请阅读完整用户协议内容...',
-      //   confirmText: '我知道了'
-      // })
+      uni.navigateTo({ url: '/pages/me/disclaimer/disclaimer' });
     },
 
     showPrivacy() {
-		uni.navigateTo({ url: '/pages/me/privacy/privacy' });
-      // uni.showModal({
-      //   title: '隐私政策',
-      //   content: '请阅读完整隐私政策内容...',
-      //   confirmText: '我知道了'
-      // })
+      uni.navigateTo({ url: '/pages/me/privacy/privacy' });
     }
   }
 }
@@ -150,7 +165,6 @@ export default {
   background: linear-gradient(145deg, #E8F4FD 0%, #D4E8FF 100%);
   padding: 120rpx 40rpx 60rpx;
   box-sizing: border-box;
-  /* 取消垂直居中，内容靠上排布，底部留白充足 */
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -187,13 +201,12 @@ export default {
   background: rgba(41, 121, 255, 0.04);
 }
 
-/* ========== 顶部品牌区（上移，减少挤压） ========== */
+/* ========== 顶部品牌区 ========== */
 .brand-section {
   text-align: center;
   width: 100%;
   position: relative;
   z-index: 1;
-  /* 品牌和卡片间距大幅放大，拉开距离 */
   margin-bottom: 120rpx;
 }
 .logo-wrapper {
@@ -227,13 +240,12 @@ export default {
   letter-spacing: 2rpx;
 }
 
-/* ========== 登录卡片（内边距微调，宽松不挤） ========== */
+/* ========== 登录卡片 ========== */
 .login-card {
   width: 100%;
   background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(20rpx);
   border-radius: 28rpx;
-  /* 上下内边距加大，卡片内部更宽松 */
   padding: 60rpx 44rpx 48rpx;
   position: relative;
   z-index: 1;
@@ -291,26 +303,63 @@ export default {
   margin-right: 16rpx;
 }
 
-.footer-tips {
+/* 同意协议模块 移到按钮下方 */
+.agree-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+  margin-top: 32rpx;
+  transition: transform 0.05s linear;
+}
+/* 抖动动画 */
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8rpx); }
+  40% { transform: translateX(8rpx); }
+  60% { transform: translateX(-8rpx); }
+  80% { transform: translateX(8rpx); }
+}
+.agree-box.shake {
+  animation: shake 0.3s ease-in-out;
+}
+
+.checkbox {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 8rpx;
+  border: 2rpx solid #ddd;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2rpx;
+}
+.checkbox.checked {
+  background: #2979FF;
+  border-color: #2979FF;
+}
+.check-icon {
+  color: #fff;
+  font-size: 24rpx;
+  font-weight: bold;
+}
+.agree-text {
+  flex: 1;
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  /* 按钮和协议文字间距放大 */
-  margin-top: 40rpx;
+  font-size: 24rpx;
+  color: #666;
+  line-height: 1.6;
 }
-.footer-tips text {
-  font-size: 22rpx;
-  color: #999;
-}
-.footer-tips .link {
+.agree-text .link {
   color: #2979FF;
+  margin: 0 6rpx;
 }
-.footer-tips .link:active {
+.agree-text .link:active {
   opacity: 0.6;
 }
 
-/* ========== 版本信息（和卡片拉开超大间距，底部留白充足） ========== */
+/* 底部版本信息 */
 .version-info {
   text-align: center;
   width: 100%;
