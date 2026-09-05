@@ -23,6 +23,7 @@
     <!-- 解析结果卡片 -->
     <view v-if="resData" class="result-card">
       <!-- 作品文案 -->
+	  <view v-if="resData.text" class="text-label">文案</view>
       <view v-if="resData.text" class="content-text">{{ resData.text }}</view>
       <!-- 媒体图片/视频区域 -->
       <view class="media-box">
@@ -636,7 +637,7 @@ export default {
 }
 .btn-wrapper {
   width: 100%;
-  margin-bottom: 0rpx;
+  margin-bottom: 30rpx;
 }
 .main-btn {
   width: 100%;
@@ -730,6 +731,12 @@ export default {
   margin-bottom: 24rpx;
 }
 .audio-label {
+  font-size: 26rpx;
+  color: #666;
+  display: block;
+  margin-bottom: 10rpx;
+}
+.text-label {
   font-size: 26rpx;
   color: #666;
   display: block;
