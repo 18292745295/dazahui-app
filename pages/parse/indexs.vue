@@ -16,17 +16,14 @@
         <button class="clear-btn" @click="clearAll">清空链接</button>
       </view>
     </view>
-
     <!-- 解析主按钮 -->
     <view class="btn-wrapper">
       <button class="main-btn submit-btn" :loading="loading" @click="parseVideoLink">一键解析</button>
     </view>
-
     <!-- 解析结果卡片 -->
     <view v-if="resData" class="result-card">
       <!-- 作品文案 -->
       <view v-if="resData.text" class="content-text">{{ resData.text }}</view>
-
       <!-- 媒体图片/视频区域 -->
       <view class="media-box">
         <!-- 多视频轮播 -->
@@ -56,8 +53,7 @@
           <view v-if="resData.video.length > 1" class="arrow right" @click="nextVideo">›</view>
           <view class="media-page">{{ videoIndex + 1 }} / {{ resData.video.length }}</view>
         </view>
-
-        <!-- 图片图集 -->
+        <!-- 图片图集【预览继续原始url，下载才走代理】 -->
         <view
           v-else-if="resData.images && resData.images.length > 0"
           class="img-wrap"
@@ -76,7 +72,6 @@
           <view class="img-page">{{ currentImgIndex + 1 }} / {{ resData.images.length }}</view>
         </view>
       </view>
-
       <!-- 背景音乐播放器（可拖动进度条 + 实时倒计时） -->
       <view v-if="resData.audio && resData.audio.length > 0" class="audio-box">
         <text class="audio-label">背景音乐</text>
@@ -111,7 +106,6 @@
           <text class="total-time">{{ audioCurrentTime }} / {{ totalTime }}</text>
         </view>
       </view>
-
       <!-- 底部下载按钮 -->
       <view class="btn-wrapper">
         <button
@@ -207,6 +201,10 @@ export default {
     getVideoProxy(rawUrl) {
       return `${config.baseUrl}/api/douyin/proxy/video?url=${encodeURIComponent(rawUrl)}`
     },
+    // 图片代理接口【新增】
+    getImageProxy(rawUrl) {
+      return `${config.baseUrl}/api/douyin/proxy/image?url=${encodeURIComponent(rawUrl)}`
+    },
     // 全局更新总时长
     updateAudioDuration() {
       if (!this.audioCtx) return false
@@ -229,7 +227,6 @@ export default {
         this.audioCtx = null
       }
       if (!src) return
-
       this.audioCtx = uni.createInnerAudioContext()
       this.audioCtx.obeyMuteSwitch = false
       this.audioCtx.src = src
@@ -239,11 +236,9 @@ export default {
       this.audioCurrentTime = "00:00"
       this.audioTitle = this.resData?.title || "背景音乐"
       this.audioAuthor = this.resData?.author?.nickname || "抖音"
-
       this.durationTimer = setInterval(() => {
         this.updateAudioDuration()
       }, 300)
-
       this.audioCtx.onPlay(() => {
         this.isPlay = true
         this.updateAudioDuration()
@@ -258,7 +253,6 @@ export default {
             }
           }, 200)
         }
-        console.log('激活音频上下文', this.audioCtx.paused)
       })
       this.audioCtx.onPause(() => {
         this.isPlay = false
@@ -280,8 +274,6 @@ export default {
       this.audioCtx.onError((err) => {
         console.error('音频加载失败', err)
         uni.showToast({ title: '音频加载失败，请检查网络', icon: 'none' })
-        this.totalTime = "00:00"
-        this.audioCurrentTime = "00:00"
         this.clearAllAudioTimer()
       })
     },
@@ -289,19 +281,15 @@ export default {
       if (this.clickLock) return
       this.clickLock = true
       setTimeout(() => this.clickLock = false, 1500)
-
       let inputText = this.link.trim()
       if (!inputText) {
         uni.showToast({ title: "请输入链接", icon: "none" })
         return
       }
-      // ★★★ 修改点：直接使用原始输入，不做任何提取 ★★★
       let targetUrl = inputText
       let token = uni.getStorageSync("token")
-
       this.loading = true
       uni.showLoading({ title: "解析中..." })
-
       uni.request({
         url: config.baseUrl + '/api/douyin/parse',
         method: "POST",
@@ -331,10 +319,6 @@ export default {
                 this.audioCtx.destroy()
                 this.audioCtx = null
               }
-              this.totalTime = "00:00"
-              this.audioCurrentTime = "00:00"
-              this.progress = 0
-              this.isPlay = false
             }
             uni.showToast({ title: "解析成功" })
           } else {
@@ -354,11 +338,9 @@ export default {
     },
     imgError(e) {
       let url = this.resData.images[this.currentImgIndex]
-      console.error("图片加载失败", url, e.detail)
-      uni.showToast({ title: "图片加载失败", icon: "none" })
+      console.error("图片预览加载失败", url, e.detail)
     },
     imgLoad() {
-      console.log("图片加载完成")
     },
     prevImg() {
       let len = this.resData.images.length
@@ -447,7 +429,16 @@ export default {
             uni.authorize({
               scope: "scope.writePhotosAlbum",
               success: () => this.batchDownloadVideo(),
-              fail: () => uni.showModal({ title: "权限", content: "需要相册存储权限" })
+              fail: () => {
+                uni.showModal({
+                  title: "相册权限不足",
+                  content: "需要相册存储权限，请前往设置开启",
+                  confirmText: "去设置",
+                  success: modalRes => {
+                    if (modalRes.confirm) uni.openSetting()
+                  }
+                })
+              }
             })
           } else this.batchDownloadVideo()
         }
@@ -469,10 +460,21 @@ export default {
           header: { Authorization: `Bearer ${uni.getStorageSync("token")}` },
           success: r => {
             if (r.statusCode === 200) {
-              uni.saveVideoToPhotosAlbum({ filePath: r.tempFilePath, success: () => succ++, fail: () => fail++, complete: () => loop(idx + 1) })
-            } else { fail++; loop(idx + 1) }
+              uni.saveVideoToPhotosAlbum({
+                filePath: r.tempFilePath,
+                success: () => succ++,
+                fail: () => fail++,
+                complete: () => loop(idx + 1)
+              })
+            } else {
+              fail++;
+              loop(idx + 1)
+            }
           },
-          fail: () => { fail++; loop(idx + 1) }
+          fail: () => {
+            fail++;
+            loop(idx + 1)
+          }
         })
       }
       loop(0)
@@ -484,31 +486,84 @@ export default {
             uni.authorize({
               scope: "scope.writePhotosAlbum",
               success: () => this.batchSaveImg(),
-              fail: () => uni.showModal({ title: "权限", content: "开启相册权限" })
+              fail: () => {
+                uni.showModal({
+                  title: "相册权限不足",
+                  content: "需要相册存储权限，请前往设置开启",
+                  confirmText: "去设置",
+                  success: modalRes => {
+                    if (modalRes.confirm) uni.openSetting()
+                  }
+                })
+              }
             })
           } else this.batchSaveImg()
         }
       })
     },
+    // 【修复】批量图片下载，走后端代理，串行执行，修复计数错乱、iOS防盗链403
     batchSaveImg() {
       uni.showLoading({ title: "批量保存图片", mask: true })
       let list = this.resData.images
       let succ = 0, fail = 0
-      const loop = idx => {
-        if (idx >= list.length) {
+
+      const loop = async (idx) => {
+        if (!this.pageAlive) {
           uni.hideLoading()
-          uni.showToast({ title: `成功${succ}张，失败${fail}张` })
           return
         }
-        uni.downloadFile({
-          url: list[idx],
-          success: r => {
-            if (r.statusCode === 200) {
-              uni.saveImageToPhotosAlbum({ filePath: r.tempFilePath, success: () => succ++, fail: () => fail++, complete: () => loop(idx + 1) })
-            } else { fail++; loop(idx + 1) }
-          },
-          fail: () => { fail++; loop(idx + 1) }
+        if (idx >= list.length) {
+          uni.hideLoading()
+          if (fail > 0) {
+            uni.showModal({
+              title: "保存完成",
+              content: `成功${succ}张，失败${fail}张`,
+              showCancel: false
+            })
+          } else {
+            uni.showToast({ title: `成功${succ}张` })
+          }
+          return
+        }
+        const originUrl = list[idx]
+        const proxyUrl = this.getImageProxy(originUrl)
+
+        await new Promise(resolve => {
+          uni.downloadFile({
+            url: proxyUrl,
+            header: {
+              Authorization: `Bearer ${uni.getStorageSync("token")}`
+            },
+            timeout: 15000,
+            success: (res) => {
+              if (res.statusCode !== 200) {
+                console.warn("图片代理返回非200状态码", idx, res.statusCode)
+                fail++
+                resolve()
+                return
+              }
+              uni.saveImageToPhotosAlbum({
+                filePath: res.tempFilePath,
+                success: () => {
+                  succ++
+                },
+                fail: (err) => {
+                  console.error("保存到相册失败", err)
+                  fail++
+                },
+                complete: () => {
+                  resolve()
+                }
+              })
+            },
+            fail: (err) => {
+              console.error("downloadFile调用代理接口失败", err)
+              fail++
+              resolve()
+            }
+          })
         })
+        loop(idx + 1)
       }
       loop(0)
     }
@@ -749,7 +804,6 @@ export default {
   background: #ddd;
   border-radius: 10rpx;
   overflow: visible;
-  cursor: pointer;
   touch-action: none;
 }
 .progress-fill {
