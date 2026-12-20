@@ -1,33 +1,39 @@
 <template>
   <view class="page-container">
-    <!-- 链接输入卡片（和首页输入框完全一致） -->
+    <!-- 链接输入卡片 -->
     <view class="upload-card">
       <view class="upload-box">
         <textarea
           class="link-input"
           rows="5"
-          placeholder="请将需要解析的视频/图片链接地址粘贴到此处进行解析（覆盖30+平台）"
+          placeholder="请将需要解析的视频/图片链接粘贴到此处（支持30+平台）"
           v-model="link"
           maxlength="-1"
         ></textarea>
       </view>
       <view class="btn-row">
         <button class="paste-btn" @click="pasteLink">粘贴链接</button>
-        <button class="clear-btn" @click="clearAll">清空链接</button>
+        <button class="clear-btn" @click="clearAll">清空</button>
       </view>
     </view>
-    <!-- 解析主按钮 -->
+
+    <!-- 解析按钮 -->
     <view class="btn-wrapper">
       <button class="main-btn submit-btn" :loading="loading" @click="parseVideoLink">一键解析</button>
     </view>
+
     <!-- 解析结果卡片 -->
     <view v-if="resData" class="result-card">
-      <!-- 作品文案 -->
-	  <view v-if="resData.text" class="text-label">文案</view>
-      <view v-if="resData.text" class="content-text">{{ resData.text }}</view>
-      <!-- 媒体图片/视频区域 -->
+      <view v-if="resData.text" class="text-wrap">
+        <view class="text-header">
+          <view class="text-label">文案</view>
+          <button class="copy-btn" @click="copyText">一键复制</button>
+        </view>
+        <view class="content-text">{{ resData.text }}</view>
+      </view>
+
       <view class="media-box">
-        <!-- 多视频轮播 -->
+        <!-- 视频轮播 -->
         <view
           v-if="resData.video && resData.video.length > 0"
           class="video-wrap"
@@ -47,14 +53,15 @@
                 :poster="resData.cover"
                 controls
                 @error="videoError"
-              />
+              ></video>
             </swiper-item>
           </swiper>
           <view v-if="resData.video.length > 1" class="arrow left" @click="prevVideo">‹</view>
           <view v-if="resData.video.length > 1" class="arrow right" @click="nextVideo">›</view>
           <view class="media-page">{{ videoIndex + 1 }} / {{ resData.video.length }}</view>
         </view>
-        <!-- 图片图集【预览继续原始url，下载才走代理】 -->
+
+        <!-- 图片图集 -->
         <view
           v-else-if="resData.images && resData.images.length > 0"
           class="img-wrap"
@@ -63,7 +70,7 @@
             class="media-img"
             :src="resData.images[currentImgIndex]"
             mode="aspectFill"
-            :key="'img_'+currentImgIndex"
+            :key="'img'+currentImgIndex"
             referrerpolicy="no-referrer"
             @error="imgError"
             @load="imgLoad"
@@ -73,11 +80,11 @@
           <view class="img-page">{{ currentImgIndex + 1 }} / {{ resData.images.length }}</view>
         </view>
       </view>
-      <!-- 背景音乐播放器（可拖动进度条 + 实时倒计时） -->
+
+      <!-- 背景音乐播放器 -->
       <view v-if="resData.audio && resData.audio.length > 0" class="audio-box">
         <text class="audio-label">背景音乐</text>
         <view class="audio-card">
-          <!-- 圆形播放按钮 -->
           <view class="play-circle" @click="togglePlay">
             <view v-if="!isPlay" class="play-icon-triangle"></view>
             <view v-else class="play-icon-pause">
@@ -85,13 +92,11 @@
               <view class="pause-bar"></view>
             </view>
           </view>
-          <!-- 歌曲信息 + 可拖动进度条 -->
           <view class="audio-info-wrap">
             <view class="song-text">
               <text class="song-name">{{ audioTitle }}</text>
               <text class="song-author">{{ audioAuthor }}</text>
             </view>
-            <!-- 进度条（可触摸拖动） -->
             <view
               class="progress-track"
               @touchstart="onProgressTouchStart"
@@ -99,15 +104,14 @@
               @touchend="onProgressTouchEnd"
             >
               <view class="progress-fill" :style="{width: progress + '%'}"></view>
-              <!-- 拖动手柄（圆点） -->
               <view class="progress-handle" :style="{left: progress + '%'}"></view>
             </view>
           </view>
-          <!-- 实时当前播放倒计时 / 总时长 -->
           <text class="total-time">{{ audioCurrentTime }} / {{ totalTime }}</text>
         </view>
       </view>
-      <!-- 底部下载按钮 -->
+
+      <!-- 保存按钮 -->
       <view class="btn-wrapper">
         <button
           v-if="resData.video && resData.video.length > 0"
@@ -133,56 +137,165 @@ export default {
       videoIndex: 0,
       downloadTask: null,
       pageAlive: true,
-      // 音频核心状态
+
       audioCtx: null,
       isPlay: false,
       progress: 0,
       totalTime: "00:00",
       audioCurrentTime: "00:00",
       audioTitle: "未知歌曲",
-      audioAuthor: "未知艺术家",
-      // 拖动标记
+      audioAuthor: "未知作者",
       isDragging: false,
-      // 定时器统一管理
+
       durationTimer: null,
-      updateTimer: null
+      updateTimer: null,
+
+      // 广告配置，请替换成你自己的
+      rewardAdUnitId: "adunit-d5d7eb2a7bbf8bbd",
+      interstitialAdUnitId: "adunit-dd72b9ee07d9a625",
+      adPopProbability: 0.25, // 解析成功弹出插屏概率 25%
+
+      rewardAd: null,
+      interstitialAd: null,
+      pendingSaveType: null
     }
+  },
+  onLoad() {
+    this.preloadRewardAd()
+    this.preloadInterstitialAd()
   },
   onUnload() {
     this.pageAlive = false
-    // 销毁所有音频定时器
     this.clearAllAudioTimer()
-    if (this.downloadTask) this.downloadTask.abort()
     if (this.audioCtx) {
+      this.audioCtx.stop()
       this.audioCtx.destroy()
-      this.audioCtx = null
     }
-    uni.hideLoading()
+    // 销毁广告实例
+    if (this.rewardAd) this.rewardAd.destroy()
+    if (this.interstitialAd) this.interstitialAd.destroy()
   },
   methods: {
-    // 统一清空所有音频定时器
-    clearAllAudioTimer() {
-      if (this.durationTimer) clearInterval(this.durationTimer)
-      if (this.updateTimer) clearInterval(this.updateTimer)
-      this.durationTimer = null
-      this.updateTimer = null
+    // ===================== 广告相关 =====================
+    preloadRewardAd() {
+      if (!this.rewardAdUnitId) return
+      try {
+        this.rewardAd = wx.createRewardedVideoAd({
+          adUnitId: this.rewardAdUnitId
+        })
+        this.rewardAd.onClose(res => {
+          // 看完激励，再执行保存逻辑
+          if (res && res.isEnded) {
+            if (this.pendingSaveType === 'video') {
+              this.batchDownloadVideo()
+            } else {
+              this.batchSaveImg()
+            }
+          } else {
+            uni.showToast({ title: "看完广告才可以保存", icon: "none" })
+          }
+          this.pendingSaveType = null
+          // 重新预加载
+          this.preloadRewardAd()
+        })
+        this.rewardAd.onError(err => {
+          console.log("激励广告加载失败：", err)
+          // 广告加载失败直接放行，不卡用户
+          if (this.pendingSaveType === 'video') {
+            this.batchDownloadVideo()
+          } else if (this.pendingSaveType === 'image') {
+            this.batchSaveImg()
+          }
+          this.pendingSaveType = null
+        })
+      } catch (e) {
+        console.error("创建激励广告失败", e)
+      }
     },
-    // 粘贴剪贴板（和首页逻辑完全一致）
+    async showRewardAd(type) {
+      this.pendingSaveType = type
+      if (!this.rewardAd) {
+        // 实例不存在，直接放行降级
+        if (type === 'video') this.batchDownloadVideo()
+        else this.batchSaveImg()
+        return
+      }
+      try {
+        await this.rewardAd.show()
+      } catch (err) {
+        console.log("激励 show 失败，尝试加载后重试", err)
+        try {
+          await this.rewardAd.load()
+          await this.rewardAd.show()
+        } catch {
+          // 加载失败，放行
+          if (type === 'video') this.batchDownloadVideo()
+          else this.batchSaveImg()
+          this.pendingSaveType = null
+        }
+      }
+    },
+
+    preloadInterstitialAd() {
+      if (!this.interstitialAdUnitId) return
+      try {
+        this.interstitialAd = wx.createInterstitialAd({
+          adUnitId: this.interstitialAdUnitId
+        })
+        this.interstitialAd.onLoad(() => {})
+        this.interstitialAd.onError(e => console.log("插屏错误：", e))
+        this.interstitialAd.onClose(() => {
+          this.preloadInterstitialAd()
+        })
+      } catch (e) {
+        console.error("创建插屏失败", e)
+      }
+    },
+    tryShowInterstitial() {
+      // 概率弹出插屏
+      const rand = Math.random()
+      if (rand > this.adPopProbability) return
+      if (!this.interstitialAd) return
+      this.interstitialAd.show().catch(err => {
+        console.log("插屏展示失败", err)
+      })
+    },
+
+    // ===================== 新增：复制文案 =====================
+    copyText() {
+      if (!this.resData || !this.resData.text) return
+      uni.setClipboardData({
+        data: this.resData.text,
+        success: () => {
+          uni.showToast({ title: "复制成功", icon: "success" })
+        },
+        fail: () => {
+          uni.showToast({ title: "复制失败", icon: "none" })
+        }
+      })
+    },
+
+    // ===================== 原有业务 =====================
     pasteLink() {
       uni.getClipboardData({
         success: res => {
-          let text = (res.data || "").trim()
+          const text = (res.data || "").trim()
           if (text) {
             this.link = text
             uni.showToast({ title: "粘贴成功", icon: "success" })
           } else {
-            uni.showToast({ title: "剪贴板无内容", icon: "none" })
+            uni.showToast({ title: "剪贴板是空的", icon: "none" })
           }
         },
-        fail: () => uni.showModal({ title: "粘贴失败", content: "请长按输入框手动粘贴链接", showCancel: false })
+        fail: () => {
+          uni.showModal({
+            title: "粘贴失败",
+            content: "请手动复制链接填入输入框",
+            showCancel: false
+          })
+        }
       })
     },
-    // 清空输入（和首页clearLink合并统一命名clearAll）
     clearAll() {
       this.link = ""
       this.resData = null
@@ -190,138 +303,107 @@ export default {
       this.videoIndex = 0
       this.isPlay = false
       this.progress = 0
-      this.totalTime = "00:00"
-      this.audioCurrentTime = "00:00"
       this.clearAllAudioTimer()
       if (this.audioCtx) {
         this.audioCtx.stop()
-        this.audioCtx.destroy()
-        this.audioCtx = null
       }
     },
     getVideoProxy(rawUrl) {
       return `${config.baseUrl}/api/douyin/proxy/video?url=${encodeURIComponent(rawUrl)}`
     },
-    // 图片代理接口【新增】
     getImageProxy(rawUrl) {
       return `${config.baseUrl}/api/douyin/proxy/image?url=${encodeURIComponent(rawUrl)}`
     },
-    // 全局更新总时长
     updateAudioDuration() {
       if (!this.audioCtx) return false
       const dur = this.audioCtx.duration
-      if (dur && !isNaN(dur) && dur > 0) {
-        this.totalTime = this.formatTime(dur)
-        if (this.durationTimer) {
-          clearInterval(this.durationTimer)
-          this.durationTimer = null
-        }
-        return true
+      if (!dur || isNaN(dur)) return false
+      this.totalTime = this.formatTime(dur)
+      if (!this.durationTimer) {
+        this.durationTimer = setInterval(() => {
+          const d = this.audioCtx.duration
+          if (d) this.totalTime = this.formatTime(d)
+        }, 300)
       }
-      return false
+      return true
     },
-    // 初始化音频（修复进度不动）
     initAudio(src) {
       this.clearAllAudioTimer()
       if (this.audioCtx) {
+        this.audioCtx.stop()
         this.audioCtx.destroy()
-        this.audioCtx = null
       }
       if (!src) return
-      this.audioCtx = uni.createInnerAudioContext()
-      this.audioCtx.obeyMuteSwitch = false
+      this.audioCtx = wx.createInnerAudioContext()
       this.audioCtx.src = src
-      this.isPlay = false
-      this.progress = 0
-      this.totalTime = "00:00"
-      this.audioCurrentTime = "00:00"
+      this.audioCtx.obeyMuteSwitch = false
       this.audioTitle = this.resData?.title || "背景音乐"
-      this.audioAuthor = this.resData?.author?.nickname || "抖音"
-      this.durationTimer = setInterval(() => {
-        this.updateAudioDuration()
-      }, 300)
+      this.audioAuthor = this.resData?.author?.nickname || ""
       this.audioCtx.onPlay(() => {
         this.isPlay = true
         this.updateAudioDuration()
         if (!this.updateTimer) {
           this.updateTimer = setInterval(() => {
-            if (!this.isPlay || this.isDragging) return
+            if (this.isDragging) return
+            const cur = this.audioCtx.currentTime
             const dur = this.audioCtx.duration
-            const cur = this.audioCtx.currentTime || 0
-            if (dur > 0) {
-              this.progress = (cur / dur) * 100
-              this.audioCurrentTime = this.formatTime(cur)
-            }
+            if (!dur) return
+            this.progress = (cur / dur) * 100
+            this.audioCurrentTime = this.formatTime(cur)
           }, 200)
         }
       })
       this.audioCtx.onPause(() => {
         this.isPlay = false
-        if (this.updateTimer) {
-          clearInterval(this.updateTimer)
-          this.updateTimer = null
-        }
       })
       this.audioCtx.onEnded(() => {
         this.isPlay = false
         this.progress = 0
         this.audioCurrentTime = "00:00"
-        this.updateAudioDuration()
-        if (this.updateTimer) {
-          clearInterval(this.updateTimer)
-          this.updateTimer = null
-        }
       })
-      this.audioCtx.onError((err) => {
-        console.error('音频加载失败', err)
-        uni.showToast({ title: '音频加载失败，请检查网络', icon: 'none' })
-        this.clearAllAudioTimer()
+      this.audioCtx.onError(err => {
+        console.error("音频错误：", err)
+        uni.showToast({ title: "音频加载失败", icon: "none" })
       })
     },
     parseVideoLink() {
       if (this.clickLock) return
       this.clickLock = true
       setTimeout(() => this.clickLock = false, 1500)
-      let inputText = this.link.trim()
+      const inputText = this.link.trim()
       if (!inputText) {
         uni.showToast({ title: "请输入链接", icon: "none" })
         return
       }
-      let targetUrl = inputText
-      let token = uni.getStorageSync("token")
+      const token = uni.getStorageSync("token")
       this.loading = true
       uni.showLoading({ title: "解析中..." })
       uni.request({
         url: config.baseUrl + '/api/douyin/parse',
         method: "POST",
-        header: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
-        data: { url: targetUrl },
+        header: {
+          "Content-Type": "application/json",
+          Authorization: token ? `Bearer ${token}` : ""
+        },
+        data: { url: inputText },
         success: res => {
           uni.hideLoading()
           this.loading = false
-          let result = res.data
+          const result = res.data
           if (result.code === 200) {
             let data = result.data
-            if (data.images && data.images.length) {
-              data.images = data.images.map(url => url.replace(/["\\\s]/g, ''))
+            if (data.images && Array.isArray(data.images)) {
+              data.images = data.images.map(u => String(u).replace(/["\\\s]/g, ""))
             }
-            this.$set(this, "resData", data)
+            this.resData = data
             this.currentImgIndex = 0
             this.videoIndex = 0
-            this.isPlay = false
-            this.progress = 0
-            this.totalTime = "00:00"
-            this.audioCurrentTime = "00:00"
             if (data.audio && data.audio.length > 0) {
               this.initAudio(data.audio[0])
-            } else {
-              this.clearAllAudioTimer()
-              if (this.audioCtx) {
-                this.audioCtx.destroy()
-                this.audioCtx = null
-              }
             }
             uni.showToast({ title: "解析成功" })
+            // ✅ 解析成功后尝试概率弹出插屏
+            // this.tryShowInterstitial();
           } else {
             uni.showToast({ title: result.msg || "解析失败", icon: "none" })
           }
@@ -334,181 +416,132 @@ export default {
       })
     },
     videoError(e) {
-      console.error("视频加载失败", e)
-      uni.showToast({ title: "视频加载失败，请检查代理", icon: "none" })
+      console.error("视频加载错误", e)
+      uni.showToast({ title: "视频加载失败，请重试", icon: "none" })
     },
     imgError(e) {
-      let url = this.resData.images[this.currentImgIndex]
-      console.error("图片预览加载失败", url, e.detail)
+      const url = this.resData?.images?.[this.currentImgIndex]
+      console.error("图片加载失败：", url, e)
     },
-    imgLoad() {
-    },
+    imgLoad() {},
     prevImg() {
-      let len = this.resData.images.length
+      const len = this.resData.images.length
       this.currentImgIndex = (this.currentImgIndex - 1 + len) % len
-      this.$nextTick()
     },
     nextImg() {
-      let len = this.resData.images.length
+      const len = this.resData.images.length
       this.currentImgIndex = (this.currentImgIndex + 1) % len
-      this.$nextTick()
     },
     onVideoChange(e) {
-      this.videoIndex = e.target.current
+      this.videoIndex = e.detail.current
     },
     prevVideo() {
-      let len = this.resData.video.length
+      const len = this.resData.video.length
       this.videoIndex = (this.videoIndex - 1 + len) % len
     },
     nextVideo() {
-      let len = this.resData.video.length
+      const len = this.resData.video.length
       this.videoIndex = (this.videoIndex + 1) % len
     },
     togglePlay() {
-      if (!this.audioCtx) {
-        uni.showToast({ title: '音频未加载', icon: 'none' })
-        return
-      }
+      if (!this.audioCtx) return
       if (this.isPlay) {
         this.audioCtx.pause()
-        this.isPlay = false
       } else {
         this.audioCtx.play()
-        this.isPlay = true
       }
     },
-    onProgressTouchStart(e) {
-      if (!this.audioCtx || !this.audioCtx.duration) return
+    onProgressTouchStart() {
       this.isDragging = true
-      const rect = e.currentTarget.getBoundingClientRect()
-      const touchX = e.touches[0].clientX
-      const percent = Math.min(100, Math.max(0, ((touchX - rect.left) / rect.width) * 100))
-      this.progress = percent
-      const time = (percent / 100) * this.audioCtx.duration
-      this.audioCtx.pause()
-      setTimeout(() => {
-        this.audioCtx.seek(time)
-        this.audioCurrentTime = this.formatTime(time)
-        this.updateAudioDuration()
-        if (this.isPlay) this.audioCtx.play()
-      }, 100)
     },
     onProgressTouchMove(e) {
-      if (!this.isDragging || !this.audioCtx || !this.audioCtx.duration) return
-      const rect = e.currentTarget.getBoundingClientRect()
-      const touchX = e.touches[0].clientX
-      const percent = Math.min(100, Math.max(0, ((touchX - rect.left) / rect.width) * 100))
-      this.progress = percent
-      const time = (percent / 100) * this.audioCtx.duration
-      this.audioCurrentTime = this.formatTime(time)
+      if (!this.audioCtx) return
+      const trackWidth = e.currentTarget.offsetWidth
+      let x = e.touches[0].clientX - e.currentTarget.offsetLeft
+      x = Math.max(0, Math.min(trackWidth, x))
+      this.progress = (x / trackWidth) * 100
     },
     onProgressTouchEnd() {
       this.isDragging = false
-      if (!this.audioCtx || !this.audioCtx.duration) return
-      const percent = this.progress
-      const time = (percent / 100) * this.audioCtx.duration
-      this.audioCtx.pause()
-      setTimeout(() => {
-        this.audioCtx.seek(time)
-        this.audioCurrentTime = this.formatTime(time)
-        this.updateAudioDuration()
-        if (this.isPlay) this.audioCtx.play()
-      }, 100)
+      if (!this.audioCtx) return
+      const dur = this.audioCtx.duration
+      if (!dur) return
+      const targetTime = (this.progress / 100) * dur
+      this.audioCtx.seek(targetTime)
+      this.audioCurrentTime = this.formatTime(targetTime)
     },
     formatTime(s) {
-      if (!s || isNaN(s) || s < 0) return "00:00"
-      let m = Math.floor(s / 60)
-      let sec = Math.floor(s % 60)
-      m = m < 10 ? '0' + m : m
-      sec = sec < 10 ? '0' + sec : sec
-      return `${m}:${sec}`
+      if (!s || isNaN(s)) return "00:00"
+      const m = Math.floor(s / 60)
+      const sec = Math.floor(s % 60)
+      return String(m).padStart(2, "0") + ":" + String(sec).padStart(2, "0")
     },
+    clearAllAudioTimer() {
+      if (this.durationTimer) {
+        clearInterval(this.durationTimer)
+        this.durationTimer = null
+      }
+      if (this.updateTimer) {
+        clearInterval(this.updateTimer)
+        this.updateTimer = null
+      }
+    },
+
+    // ========== 保存入口：先走激励广告 ==========
     downloadAllVideo() {
-      uni.getSetting({
-        success: res => {
-          if (!res.authSetting["scope.writePhotosAlbum"]) {
-            uni.authorize({
-              scope: "scope.writePhotosAlbum",
-              success: () => this.batchDownloadVideo(),
-              fail: () => {
-                uni.showModal({
-                  title: "相册权限不足",
-                  content: "需要相册存储权限，请前往设置开启",
-                  confirmText: "去设置",
-                  success: modalRes => {
-                    if (modalRes.confirm) uni.openSetting()
-                  }
-                })
-              }
-            })
-          } else this.batchDownloadVideo()
-        }
-      })
+      this.showRewardAd('video')
     },
+    saveAllImage() {
+      this.showRewardAd('image')
+    },
+
+    // ========== 真正保存逻辑（看完广告才跑） ==========
     batchDownloadVideo() {
-      uni.showLoading({ title: "批量下载视频", mask: true })
-      let list = this.resData.video
+      uni.showLoading({ title: "正在保存视频", mask: true })
+      const list = this.resData.video
       let succ = 0, fail = 0
       const loop = idx => {
-        if (idx >= list.length) {
+        if (!this.pageAlive) {
           uni.hideLoading()
-          uni.showToast({ title: `成功${succ}个，失败${fail}个` })
           return
         }
-        let url = this.getVideoProxy(list[idx])
-        uni.downloadFile({
+        if (idx >= list.length) {
+          uni.hideLoading()
+          uni.showToast({ title: `成功${succ}，失败${fail}` })
+          return
+        }
+        const url = this.getVideoProxy(list[idx])
+        wx.downloadFile({
           url,
-          header: { Authorization: `Bearer ${uni.getStorageSync("token")}` },
-          success: r => {
-            if (r.statusCode === 200) {
-              uni.saveVideoToPhotosAlbum({
-                filePath: r.tempFilePath,
+          header: {
+            Authorization: `Bearer ${uni.getStorageSync("token")}`
+          },
+          success: res => {
+            if (res.statusCode === 200) {
+              wx.saveVideoToPhotosAlbum({
+                filePath: res.tempFilePath,
                 success: () => succ++,
                 fail: () => fail++,
                 complete: () => loop(idx + 1)
               })
             } else {
-              fail++;
+              fail++
               loop(idx + 1)
             }
           },
           fail: () => {
-            fail++;
+            fail++
             loop(idx + 1)
           }
         })
       }
       loop(0)
     },
-    saveAllImage() {
-      uni.getSetting({
-        success: res => {
-          if (!res.authSetting["scope.writePhotosAlbum"]) {
-            uni.authorize({
-              scope: "scope.writePhotosAlbum",
-              success: () => this.batchSaveImg(),
-              fail: () => {
-                uni.showModal({
-                  title: "相册权限不足",
-                  content: "需要相册存储权限，请前往设置开启",
-                  confirmText: "去设置",
-                  success: modalRes => {
-                    if (modalRes.confirm) uni.openSetting()
-                  }
-                })
-              }
-            })
-          } else this.batchSaveImg()
-        }
-      })
-    },
-    // 【修复】批量图片下载，走后端代理，串行执行，修复计数错乱、iOS防盗链403
     batchSaveImg() {
-      uni.showLoading({ title: "批量保存图片", mask: true })
-      let list = this.resData.images
+      uni.showLoading({ title: "正在保存图片", mask: true })
+      const list = this.resData.images
       let succ = 0, fail = 0
-
-      const loop = async (idx) => {
+      const loop = async idx => {
         if (!this.pageAlive) {
           uni.hideLoading()
           return
@@ -526,39 +559,28 @@ export default {
           }
           return
         }
-        const originUrl = list[idx]
-        const proxyUrl = this.getImageProxy(originUrl)
-
+        const proxyUrl = this.getImageProxy(list[idx])
         await new Promise(resolve => {
-          uni.downloadFile({
+          wx.downloadFile({
             url: proxyUrl,
             header: {
               Authorization: `Bearer ${uni.getStorageSync("token")}`
             },
             timeout: 15000,
-            success: (res) => {
-              if (res.statusCode !== 200) {
-                console.warn("图片代理返回非200状态码", idx, res.statusCode)
+            success: res => {
+              if (res.statusCode === 200) {
+                wx.saveImageToPhotosAlbum({
+                  filePath: res.tempFilePath,
+                  success: () => succ++,
+                  fail: () => fail++,
+                  complete: resolve
+                })
+              } else {
                 fail++
                 resolve()
-                return
               }
-              uni.saveImageToPhotosAlbum({
-                filePath: res.tempFilePath,
-                success: () => {
-                  succ++
-                },
-                fail: (err) => {
-                  console.error("保存到相册失败", err)
-                  fail++
-                },
-                complete: () => {
-                  resolve()
-                }
-              })
             },
-            fail: (err) => {
-              console.error("downloadFile调用代理接口失败", err)
+            fail: () => {
               fail++
               resolve()
             }
@@ -579,22 +601,19 @@ export default {
   min-height: 100vh;
   box-sizing: border-box;
 }
-/* 和首页完全一致卡片 */
 .upload-card, .result-card {
   background: #fff;
   border-radius: 24rpx;
-  padding: 30rpx 30rpx 20rpx;
+  padding: 30rpx;
   margin-bottom: 30rpx;
   box-shadow: 0 2rpx 12rpx rgba(0,0,0,0.06);
 }
-/* 输入框外框 1:1复刻首页 */
 .upload-box {
   border: 2rpx solid #e5e7eb;
   border-radius: 20rpx;
   padding: 20rpx 24rpx;
   margin-bottom: 20rpx;
 }
-/* 输入框尺寸、行高、最小高度完全统一 */
 .link-input {
   width: 100%;
   font-size: 28rpx;
@@ -602,8 +621,6 @@ export default {
   color: #333;
   min-height: 80rpx;
   max-height: 220rpx;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
 }
 .btn-row {
   display: flex;
@@ -615,25 +632,20 @@ export default {
   font-size: 30rpx;
   border-radius: 20rpx;
   border: none;
-  overflow: hidden;
-  transition: all 0.2s ease;
 }
 .paste-btn {
-  background: #ffffff;
-  border: 2rpx solid #2979FF;
-  color: #2979FF;
+  background: #fff;
+  border: 2rpx solid #2979ff;
+  color: #2979ff;
 }
 .clear-btn {
-  background: #ffffff;
+  background: #fff;
   border: 2rpx solid #e5e7eb;
-  color: #333333;
+  color: #333;
 }
 .paste-btn:active, .clear-btn:active {
   transform: scale(0.97);
-  opacity: 0.8;
-}
-.paste-btn::after, .clear-btn::after {
-  border: none;
+  opacity: 0.9;
 }
 .btn-wrapper {
   width: 100%;
@@ -646,30 +658,54 @@ export default {
   border-radius: 24rpx;
   border: none;
   margin: 0 !important;
-  padding: 0 !important;
-  line-height: 84rpx;
-  box-sizing: border-box;
+  line-height: 80rpx;
 }
 .submit-btn {
-  background: #2979FF;
+  background: #2979ff;
   color: #fff;
 }
 .download-btn {
   background: #00b42a;
   color: #fff;
 }
+.text-wrap {
+  margin-bottom: 24rpx;
+}
+.text-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10rpx;
+}
+.text-label {
+  font-size: 26rpx;
+  color: #666;
+}
 .content-text {
   font-size: 28rpx;
   line-height: 1.7;
   color: #333;
-  margin-bottom: 24rpx;
-  width: 100%;
+}
+.copy-btn {
+  width: auto;
+  padding: 8rpx 20rpx;
+  height: 52rpx;
+  line-height: 36rpx;
+  font-size: 24rpx;
+  background: #f0f6ff;
+  color: #2979ff;
+  border: 1rpx solid #2979ff;
+  border-radius: 14rpx;
+  margin: 0;
+}
+.copy-btn::after {
+  border: none;
 }
 .media-box {
   width: 100%;
   margin-bottom: 24rpx;
 }
-.video-wrap {
+.video-wrap, .img-wrap {
   position: relative;
   width: 100%;
   height: 520rpx;
@@ -681,22 +717,9 @@ export default {
   width: 100%;
   height: 100%;
 }
-.media-player {
+.media-player, .media-img {
   width: 100%;
   height: 100%;
-}
-.img-wrap {
-  position: relative;
-  width: 100%;
-  height: 520rpx;
-  background: #000;
-  border-radius: 12rpx;
-  overflow: hidden;
-}
-.media-img {
-  width: 100%;
-  height: 100%;
-  display: block;
 }
 .arrow {
   position: absolute;
@@ -713,9 +736,9 @@ export default {
   justify-content: center;
   z-index: 9;
 }
-.left { left: 12rpx; }
-.right { right: 12rpx; }
-.img-page, .media-page {
+.arrow.left { left: 12rpx; }
+.arrow.right { right: 12rpx; }
+.media-page, .img-page {
   position: absolute;
   bottom: 24rpx;
   right: 24rpx;
@@ -725,7 +748,6 @@ export default {
   padding: 6rpx 22rpx;
   border-radius: 30rpx;
 }
-/* 音频模块样式不变 */
 .audio-box {
   width: 100%;
   margin-bottom: 24rpx;
@@ -736,18 +758,11 @@ export default {
   display: block;
   margin-bottom: 10rpx;
 }
-.text-label {
-  font-size: 26rpx;
-  color: #666;
-  display: block;
-  margin-bottom: 10rpx;
-}
 .audio-card {
   width: 100%;
   background: #f5f5f5;
   border-radius: 12rpx;
   padding: 16rpx 24rpx;
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 20rpx;
@@ -756,16 +771,11 @@ export default {
   width: 80rpx;
   height: 80rpx;
   border-radius: 50%;
-  background: linear-gradient(135deg, #2979FF, #1565C0);
+  background: linear-gradient(135deg, #2979ff, #1565c0);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 4rpx 16rpx rgba(41, 121, 255, 0.35);
-  transition: transform 0.2s;
-}
-.play-circle:active {
-  transform: scale(0.9);
 }
 .play-icon-triangle {
   width: 0;
@@ -778,8 +788,6 @@ export default {
 .play-icon-pause {
   display: flex;
   gap: 8rpx;
-  align-items: center;
-  justify-content: center;
 }
 .pause-bar {
   width: 6rpx;
@@ -810,15 +818,11 @@ export default {
   height: 8rpx;
   background: #ddd;
   border-radius: 10rpx;
-  overflow: visible;
-  touch-action: none;
 }
 .progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #2979FF, #5B9AFF);
+  background: linear-gradient(90deg, #2979ff, #5b9aff);
   border-radius: 10rpx;
-  width: 0%;
-  transition: width 0.05s linear;
 }
 .progress-handle {
   position: absolute;
@@ -826,12 +830,9 @@ export default {
   transform: translate(-50%, -50%);
   width: 20rpx;
   height: 20rpx;
-  background: #2979FF;
+  background: #2979ff;
   border-radius: 50%;
-  box-shadow: 0 2rpx 8rpx rgba(41, 121, 255, 0.4);
-  border: 2rpx solid #fff;
-  left: 0%;
-  pointer-events: none;
+  box-shadow: 0 2rpx 8rpx rgba(41,121,255,0.4);
 }
 .total-time {
   font-size: 26rpx;
@@ -839,8 +840,5 @@ export default {
   flex-shrink: 0;
   min-width: 120rpx;
   text-align: right;
-}
-button::after {
-  border: none;
 }
 </style>

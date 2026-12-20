@@ -7,7 +7,6 @@
           mode="aspectFit"
           class="preview-img"
         ></image>
-        <!-- 重新选择按钮：再往下移 -->
         <view class="reselect-btn" @click="openSelect">重新选择图片</view>
       </view>
 
@@ -50,10 +49,88 @@ export default {
       resultImg: "",
       submitLoading: false,
       downloadLoading: false,
-      selecting: false
+      selecting: false,
+
+      // 用户信息
+      vipLevel: 0,
+      advancedNum: 0,
+
+      // 广告
+      rewardAdUnitId: "adunit-d5d7eb2a7bbf8bbd",
+      rewardAd: null,
+      pendingDownload: false
     };
   },
+  onLoad() {
+    this.fetchUserInfo()
+    this.preloadRewardAd()
+  },
+  onUnload() {
+    if (this.rewardAd) {
+      this.rewardAd.destroy()
+      this.rewardAd = null
+    }
+  },
   methods: {
+    // ========== 获取用户信息接口（你提供的逻辑） ==========
+    fetchUserInfo() {
+      const token = uni.getStorageSync("token");
+      if (!token) {
+        uni.showToast({ title: "请先登录", icon: "none" });
+        return;
+      }
+      uni.request({
+        url: config.baseUrl + '/api/user/getUserInfo',
+        method: 'GET',
+        header: { Authorization: 'Bearer ' + token },
+        success: (res) => {
+          if (res.data.code !== 200) {
+            uni.showToast({ title: res.data.msg || '获取信息失败', icon: 'none' });
+            return;
+          }
+          const userInfo = res.data.data;
+          const advancedNum = userInfo.advancedNum || 0;
+          const vipLevel = userInfo.vipLevel || 0;
+          this.vipLevel = vipLevel;
+          this.advancedNum = advancedNum;
+        },
+        fail: () => {
+          uni.showToast({ title: '网络异常，请重试', icon: 'none' });
+          // 接口失败默认按非VIP走
+          this.vipLevel = 0;
+        }
+      });
+    },
+
+    // ========== 广告模块 ==========
+    preloadRewardAd() {
+      if (!this.rewardAdUnitId) return
+      try {
+        this.rewardAd = wx.createRewardedVideoAd({
+          adUnitId: this.rewardAdUnitId
+        })
+        this.rewardAd.onClose(res => {
+          if (res && res.isEnded) {
+            this.realDownload()
+          } else {
+            uni.showToast({ title: "看完广告才可下载", icon: "none" })
+            this.downloadLoading = false
+          }
+          this.pendingDownload = false
+          this.preloadRewardAd()
+        })
+        this.rewardAd.onError(err => {
+          console.log("激励广告错误：", err)
+          uni.showToast({ title: "广告暂不可用，直接下载", icon: "none" })
+          this.realDownload()
+          this.pendingDownload = false
+        })
+      } catch (e) {
+        console.error("创建激励广告失败", e)
+      }
+    },
+
+    // ========== 业务上传 & 处理 ==========
     openSelect() {
       if (this.selecting) return;
       this.selecting = true;
@@ -123,10 +200,32 @@ export default {
       });
     },
 
+    // ========== 下载入口：判断 VIP ==========
     downloadImage() {
       if (!this.resultImg || this.downloadLoading) return;
-      this.downloadLoading = true;
+      this.downloadLoading = true
 
+      // vipLevel 为 1,2,3 → VIP，跳过广告
+      const isVip = [1, 2, 3].includes(this.vipLevel)
+      if (isVip) {
+        this.realDownload()
+      } else {
+        if (!this.rewardAd) {
+          uni.showToast({ title: "广告加载失败，请稍后再试", icon: "none" })
+          this.downloadLoading = false
+          return
+        }
+        this.pendingDownload = true
+        this.rewardAd.show().catch(() => {
+          uni.showToast({ title: "广告暂不可用，直接下载", icon: "none" })
+          this.realDownload()
+          this.pendingDownload = false
+        })
+      }
+    },
+
+    // ========== 真正下载逻辑 ==========
+    realDownload() {
       // #ifdef H5
       const a = document.createElement('a');
       a.href = this.resultImg;
@@ -138,8 +237,7 @@ export default {
       return;
       // #endif
 
-	  const token = uni.getStorageSync('token');
-      // 构建代理下载地址
+      const token = uni.getStorageSync('token');
       const proxyUrl = config.baseUrl + '/api/photo/proxy/download?url=' + encodeURIComponent(this.resultImg);
 
       uni.getSetting({
@@ -147,10 +245,10 @@ export default {
           if (!res.authSetting['scope.writePhotosAlbum']) {
             uni.authorize({
               scope: 'scope.writePhotosAlbum',
-			  header: {
-			    Authorization: 'Bearer ' + token, // 如需鉴权
-			  },
-              success: () => this.saveImageFile(proxyUrl),
+              header: {
+                Authorization: 'Bearer ' + token,
+              },
+              success: () => this.saveImageFile(proxyUrl, token),
               fail: () => {
                 uni.showModal({
                   title: '权限提示',
@@ -183,7 +281,6 @@ export default {
           uni.getImageInfo({
             src: res.tempFilePath,
             success: () => {
-              // 持久化文件（解决安卓临时文件权限问题）
               const fs = uni.getFileSystemManager();
               const savedPath = `${uni.env.USER_DATA_PATH}/img_${Date.now()}.png`;
               fs.saveFile({
@@ -197,14 +294,12 @@ export default {
                       this.downloadLoading = false;
                       uni.showToast({ title: "图片保存成功" });
                     },
-                    fail: (err) => {
-                      // 持久化后保存失败，尝试原路径
+                    fail: () => {
                       this.fallbackSave(res.tempFilePath);
                     }
                   });
                 },
                 fail: () => {
-                  // 持久化失败，尝试原路径
                   this.fallbackSave(res.tempFilePath);
                 }
               });
@@ -224,7 +319,6 @@ export default {
       });
     },
     
-    // 兜底保存方法
     fallbackSave(filePath) {
       uni.saveImageToPhotosAlbum({
         filePath: filePath,
@@ -278,7 +372,6 @@ export default {
   display: block;
 }
 
-/* 重新选择按钮：再往下移（从5rpx改成-10rpx，更靠下） */
 .reselect-btn {
   position: absolute;
   bottom: -15rpx;
@@ -320,7 +413,6 @@ export default {
   margin-bottom: 20rpx;
 }
 
-/* 处理按钮 */
 .submit-btn {
   width: 100%;
   height: 80rpx;
@@ -340,7 +432,6 @@ export default {
   transform: scale(0.98);
   background-color: #2979FF !important;
 }
-/* 双重选择器强覆盖，禁用绝对不变白 */
 .submit-btn:disabled,
 .submit-btn[disabled] {
   background-color: #2979FF !important;
@@ -354,7 +445,6 @@ export default {
   margin-bottom: 30rpx;
 }
 
-/* 下载按钮：同样强覆盖 */
 .download-btn {
   width: 100%;
   height: 80rpx;
@@ -374,7 +464,6 @@ export default {
   transform: scale(0.98);
   background-color: #00b42a !important;
 }
-/* 关键：下载按钮禁用状态绝对不变白 */
 .download-btn:disabled,
 .download-btn[disabled] {
   background-color: #00b42a !important;
